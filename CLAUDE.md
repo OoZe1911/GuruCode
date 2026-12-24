@@ -5,7 +5,9 @@ relie un modèle de langage à quelques outils (lire, écrire, modifier un
 fichier, lancer une commande). Le nom vient de la Guru Meditation. Volonté de
 l'utilisateur : rester simple, à l'opposé d'Amicode, jugé trop complexe.
 
-Projet créé le 24/12/2026. Rien n'est encore écrit. Le `CLAUDE.md` du dossier
+Projet créé le 24/12/2026. Première étape faite le même jour : `GuruCode`
+envoie une question et affiche la réponse au fil de l'eau, sans outils ni
+historique. Le `CLAUDE.md` du dossier
 parent décrit la machine cible (THEA1200, AmigaOS 3.2.3, RTG, 156 Mo) et les
 moyens de test ; il est chargé automatiquement.
 
@@ -47,8 +49,8 @@ moyens de test ; il est chargé automatiquement.
 - Modèle entier sur la carte (99 couches, après redémarrage du Mac et avant
   d'ouvrir WinUAE), mêmes 10 cas : sans réflexion 9 sur 10 en 18 s ; avec
   réflexion « medium » 10 sur 10 en 62 s (110 à 290 tokens écrits par cas, le
-  fichier introuvable est alors traité par `List S:`). Reste à vérifier que
-  la vitesse tient avec WinUAE ouvert.
+  fichier introuvable est alors traité par `List S:`).
+  Avec WinUAE ouvert, la vitesse tient : environ 27 tokens/s reçus.
 
 ## Compilation
 
@@ -58,6 +60,15 @@ en-têtes AmiSSL et `bsdsocket`. Options éprouvées sur le portage MicroPython
 de l'utilisateur : `-noixemul -m68020 -O2 -fdata-sections -ffunction-sections`
 et `-Wl,--gc-sections` ; réseau par `-lsocket`. Le kit de développement MUI
 n'est pas dans `/opt/amiga` : à ajouter pour la phase interface.
+
+Défaut du compilateur (trouvé le 24/12/2026) : en `-O2`, la passe `peephole2`
+peut fusionner deux mises à zéro voisines (`clr.w` puis `clr.l`) en un seul
+`clr.l` et laisser 2 octets non effacés : une variable locale mise à zéro
+démarre alors avec une valeur au hasard. `-fno-peephole2` est donc obligatoire
+(dans le `Makefile`). Le portage MicroPython pourrait être touché aussi.
+
+`make` produit `construction/GuruCode` ; `make essai` vérifie sur le Mac
+l'analyse JSON et l'encodage (`json.c`, `texte.c`, sans dépendance Amiga).
 
 Référence à lire avant d'écrire du code réseau ou système :
 `/Users/fabrice/git-repository/micropython-amiga-port/ports/amiga/CLAUDE.md`.
@@ -117,6 +128,10 @@ dizaines.
 Cible (24/12/2026) : une machine à 8 Mo de Fast, par exemple un A1200 avec une
 carte accélératrice ordinaire. C'est une ambition, pas une promesse : à
 vérifier au fur et à mesure.
+
+Mesures sous WinUAE le 24/12/2026 (option `MESURE`), première étape :
+exécutable 13 Ko, 17 à 18 Ko pris pendant l'exécution, pile 32 Ko en plus ;
+mémoire libre identique avant et après (`Avail TOTAL`).
 
 ## Points d'attention
 

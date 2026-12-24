@@ -1,0 +1,223 @@
+#include <string.h>
+#include <stdlib.h>
+#include <exec/types.h>
+#include <dos/dos.h>
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <netdb.h>
+#include <proto/exec.h>
+#include <proto/bsdsocket.h>
+#include "reseau.h"
+
+struct Library *SocketBase;
+const char *reseau_erreur;
+BOOL interrompu;
+LONG lectures;
+
+static LONG prise = -1;
+
+static char sortie[1024];
+static LONG sortie_n, compte;
+static BOOL compte_seul;
+
+static unsigned char entree[4096];
+static LONG entree_n, entree_i;
+static BOOL fragmente;
+static LONG reste;                          /* du fragment ou du corps ; -1 : inconnu */
+
+/* Un Ctrl-C réveille l'appel réseau sans consommer le signal. */
+static BOOL echec(const char *message)
+{
+    if (SetSignal(0, SIGBREAKF_CTRL_C) & SIGBREAKF_CTRL_C) {
+        interrompu = TRUE;
+        message = "Interrompu.";
+    }
+    if (!reseau_erreur) reseau_erreur = message;
+    return FALSE;
+}
+
+BOOL reseau_ouvre(const char *hote, LONG port)
+{
+    struct sockaddr_in a;
+
+    reseau_erreur = NULL;
+    interrompu = FALSE;
+    sortie_n = entree_n = entree_i = 0;
+    compte_seul = FALSE;
+    if (!SocketBase && !(SocketBase = OpenLibrary("bsdsocket.library", 4)))
+        return echec("bsdsocket.library absente : le réseau n'est pas lancé.");
+
+    memset(&a, 0, sizeof a);
+    a.sin_len = sizeof a;
+    a.sin_family = AF_INET;
+    a.sin_port = htons(port);
+    a.sin_addr.s_addr = inet_addr((STRPTR)hote);
+    if (a.sin_addr.s_addr == INADDR_NONE) {
+        struct hostent *h = gethostbyname((STRPTR)hote);
+        if (!h) return echec("Nom du serveur introuvable.");
+        memcpy(&a.sin_addr, h->h_addr_list[0], sizeof a.sin_addr);
+    }
+    if ((prise = socket(AF_INET, SOCK_STREAM, 0)) < 0)
+        return echec("Création de la connexion impossible.");
+    if (connect(prise, (struct sockaddr *)&a, sizeof a) < 0)
+        return echec("Le serveur ne répond pas : est-il lancé ?");
+    return TRUE;
+}
+
+void reseau_ferme(void)
+{
+    if (prise >= 0) CloseSocket(prise);
+    prise = -1;
+    if (SocketBase) CloseLibrary(SocketBase);
+    SocketBase = NULL;
+}
+
+/* --- Émission --- */
+
+static void vide(void)
+{
+    LONG i = 0, n;
+
+    while (i < sortie_n && !reseau_erreur) {
+        n = send(prise, sortie + i, sortie_n - i, 0);
+        if (n <= 0) echec("Envoi interrompu par le serveur.");
+        else i += n;
+    }
+    sortie_n = 0;
+}
+
+static void emet_octet(char c)
+{
+    if (compte_seul) { compte++; return; }
+    if (sortie_n == sizeof sortie) vide();
+    sortie[sortie_n++] = c;
+}
+
+void compte_debut(void) { compte_seul = TRUE; compte = 0; }
+LONG compte_fin(void) { compte_seul = FALSE; return compte; }
+
+void emet(const char *p) { while (*p) emet_octet(*p++); }
+
+void emet_nombre(LONG n)
+{
+    char t[12], *p = t + sizeof t - 1;
+
+    *p = 0;
+    do *--p = '0' + n % 10; while (n /= 10);
+    emet(p);
+}
+
+void emet_json(const char *p)
+{
+    static const char hexa[] = "0123456789abcdef";
+    unsigned char c;
+
+    while ((c = *p++)) {
+        if (c == '"' || c == '\\') { emet_octet('\\'); emet_octet(c); }
+        else if (c == '\n') emet("\\n");
+        else if (c < 0x20) {
+            emet("\\u00");
+            emet_octet(hexa[c >> 4]);
+            emet_octet(hexa[c & 15]);
+        } else emet_octet(c);
+    }
+}
+
+BOOL emet_fin(void) { vide(); return !reseau_erreur; }
+
+/* --- Réception --- */
+
+static LONG octet(void)
+{
+    if (entree_i == entree_n) {
+        if (reseau_erreur) return -1;
+        entree_i = 0;
+        entree_n = recv(prise, entree, sizeof entree, 0);
+        lectures++;
+        if (entree_n <= 0) {
+            if (entree_n < 0) echec("Réception interrompue.");
+            entree_n = 0;
+            return -1;
+        }
+        /* Le signal peut arriver alors que des données sont prêtes. */
+        if (SetSignal(0, 0) & SIGBREAKF_CTRL_C) {
+            echec(NULL);
+            entree_n = 0;
+            return -1;
+        }
+    }
+    return entree[entree_i++];
+}
+
+/* Ligne sans sa fin, tronquée à `max` ; FALSE si la connexion est coupée. */
+static BOOL ligne(char *s, LONG max)
+{
+    LONG n = 0, c;
+
+    while ((c = octet()) != '\n') {
+        if (c < 0) return echec("Réponse incomplète du serveur.");
+        if (c != '\r' && n < max - 1) s[n++] = c;
+    }
+    s[n] = 0;
+    return TRUE;
+}
+
+/* Valeur de l'en-tête si `l` porte ce nom (donné en minuscules), ou NULL. */
+static const char *entete(const char *l, const char *nom)
+{
+    for (; *nom; l++, nom++)
+        if ((*l >= 'A' && *l <= 'Z' ? *l + 32 : *l) != *nom) return NULL;
+    while (*l == ' ') l++;
+    return l;
+}
+
+LONG reponse_entete(void)
+{
+    char l[256];
+    const char *v;
+    LONG code;
+
+    fragmente = FALSE;
+    reste = -1;
+    if (!ligne(l, sizeof l)) return -1;
+    if (strncmp(l, "HTTP/1.", 7) || strlen(l) < 12) {
+        echec("Ce serveur ne parle pas HTTP.");
+        return -1;
+    }
+    code = atol(l + 9);
+    for (;;) {
+        if (!ligne(l, sizeof l)) return -1;
+        if (!*l) break;
+        if ((v = entete(l, "content-length:"))) reste = atol(v);
+        else if ((v = entete(l, "transfer-encoding:")) && entete(v, "chunked"))
+            fragmente = TRUE;
+    }
+    if (fragmente) reste = 0;
+    return code;
+}
+
+LONG reponse_octet(void)
+{
+    LONG c;
+
+    if (fragmente && reste == 0) {
+        char l[32];
+
+        if (!ligne(l, sizeof l)) return -1;
+        if (!*l && !ligne(l, sizeof l)) return -1;  /* fin du fragment précédent */
+        reste = strtol(l, NULL, 16);
+        if (reste <= 0) {
+            fragmente = FALSE;
+            reste = 0;
+            return -1;
+        }
+    }
+    if (reste == 0) return -1;
+    if ((c = octet()) < 0) {
+        if (reste > 0) echec("Réponse incomplète du serveur.");
+        return -1;
+    }
+    if (reste > 0) reste--;
+    return c;
+}
