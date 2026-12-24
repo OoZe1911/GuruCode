@@ -9,5 +9,7 @@ char *json_element(char *p, int n);
 /* Décode sur place la chaîne `p` en UTF-8 terminé par zéro ; NULL si ce n'est
    pas une chaîne. Le JSON qui l'entoure n'est plus lisible ensuite. */
 char *json_chaine(char *p);
+/* Vrai si `p` est un objet entier : accolades et guillemets fermés. */
+int json_complet(char *p);
 
 #endif

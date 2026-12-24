@@ -17,7 +17,7 @@ static const char *resume(void)
     const struct message *m;
     char *p = s;
     for (m = hist_premier(); m; m = m->suivant) {
-        *p++ = m->role == UTILISATEUR ? 'U' : 'M';
+        *p++ = "UMAR"[m->role];
         *p++ = m->texte[0];
     }
     *p = 0;
@@ -62,6 +62,7 @@ int main(void)
     char d[] = "{\"choices\":[{\"delta\":{\"content\":\"coup";
     char e[] = "[10,\"deux\",[3]]";
     char u[20];
+    int i;
     egal("echappements", delta(a, "content"), "l\"été\n\\\xF0\x9F\x98\x80");
     egal("tableau vide", delta(b, "content"), NULL);
     egal("null", delta(c, "content"), NULL);
@@ -74,6 +75,18 @@ int main(void)
     egal("emoji", latin("a😀b"), "a?b");
     egal("commande console", latin("a\x1B[2Jb\xC2\x9B" "c"), "a[2Jbc");
     egal("utf8 invalide", latin("a\x80" "b\xC3z"), "a?bz");
+    {   /* aucun remplacement plus long que l'original, tout le plan de base */
+        long c; int pire = 0;
+        for (c = 0x80; c < 0x10000; c++) {
+            struct utf8 x = { 0, 0 };
+            int n = c < 0x800 ? 2 : 3, k; size_t s = 0;
+            for (k = 0; k < n; k++)
+                s += strlen(utf8_vers_latin1(&x, k ? 0x80 | (c >> 6 * (n - 1 - k) & 0x3F)
+                    : (n == 2 ? 0xC0 : 0xE0) | c >> 6 * (n - 1)));
+            if ((int)s > n) pire++;
+        }
+        egal("longueur", pire ? "trop long" : "", "");
+    }
     latin1_vers_utf8("\xE9t\xE9", u);
     egal("vers utf8", u, "été");
     remplit(5);
@@ -93,6 +106,24 @@ int main(void)
     hist_vide();
     egal("une seule demande", (remplit(0), hist_ajoute(UTILISATEUR, "z"), hist_oublie(0), resume()), "Uz");
     hist_vide();
+    hist_ajoute(UTILISATEUR, "1");
+    for (i = 0; i < 4; i++) {
+        char x[101];
+        memset(x, 'x', 100); x[100] = 0;
+        x[0] = 'a' + i; hist_ajoute(APPEL, x);
+        x[0] = 'A' + i; hist_ajoute(RESULTAT, x);
+    }
+    egal("etapes", resume(), "U1AaRAAbRBAcRCAdRD");
+    hist_oublie(700);
+    egal("oubli d'etapes", resume(), "U1M[AcRCAdRD");
+    hist_oublie(0);
+    egal("derniere etape gardee", resume(), "U1M[AdRD");
+    hist_ajoute(MODELE, "fin"); hist_ajoute(UTILISATEUR, "2");
+    hist_oublie(0);
+    egal("etapes d'un echange passe", resume(), "U1M[U2");
+    hist_vide();
+    egal("complet", json_complet(" {\"a\":\"}\",\"b\":[1]} ") ? "oui" : "non", "oui");
+    egal("incomplet", json_complet("{\"a\":\"b}") || json_complet("{\"a\":[1}") || json_complet("") ? "oui" : "non", "non");
     egal("memoire", pris || hist_octets() ? "fuite" : "", "");
     printf("%d essais, %d échec(s)\n", total, echecs);
     return echecs != 0;

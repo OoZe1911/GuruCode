@@ -4,7 +4,7 @@ CC     = /opt/amiga/bin/m68k-amigaos-gcc
 # mises à zéro voisines (clr.w puis clr.l) et laisse 2 octets non effacés.
 CFLAGS = -noixemul -m68020 -O2 -fno-peephole2 -Wall -Wextra -Wno-pointer-sign \
          -fdata-sections -ffunction-sections
-SOURCES = src/gurucode.c src/reseau.c src/json.c src/texte.c src/historique.c
+SOURCES = src/gurucode.c src/commun.c src/outils.c src/reseau.c src/json.c src/texte.c src/historique.c
 OBJETS  = $(SOURCES:src/%.c=construction/%.o)
 
 construction/GuruCode: $(OBJETS)

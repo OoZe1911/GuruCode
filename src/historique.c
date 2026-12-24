@@ -23,6 +23,7 @@ static struct message *cree(enum role role, const char *texte)
     m->suivant = NULL;
     m->longueur = n;
     m->role = role;
+    m->outil = m->numero = 0;
     memcpy(m->texte, texte, n + 1);
     octets += n + ENVELOPPE;
     return m;
@@ -38,14 +39,22 @@ static void retire(struct message **l)
     memoire_rend(m, TAILLE(m));
 }
 
-int hist_ajoute(enum role role, const char *texte)
+struct message *hist_dernier(void)
+{
+    struct message *m = tete;
+
+    while (m && m->suivant) m = m->suivant;
+    return m;
+}
+
+struct message *hist_ajoute(enum role role, const char *texte)
 {
     struct message **l = &tete, *m = cree(role, texte);
 
-    if (!m) return 0;
+    if (!m) return NULL;
     while (*l) l = &(*l)->suivant;
     *l = m;
-    return 1;
+    return m;
 }
 
 void hist_retire_dernier(void)
@@ -59,27 +68,51 @@ void hist_retire_dernier(void)
 
 void hist_vide(void) { while (tete) retire(&tete); }
 
+/* Vrai si l'on peut couper entre `avant` et `m` sans séparer un appel de son
+   résultat. */
+static int coupure(const struct message *avant, const struct message *m)
+{
+    return m->role == UTILISATEUR
+        || (avant->role == RESULTAT && m->role != RESULTAT);
+}
+
+/* Retire ce qui suit `ancre`, au plus jusqu'à `fin`, et laisse la note. */
+static int oublie_apres(struct message *ancre, const struct message *fin,
+                        unsigned long cible)
+{
+    struct message *m;
+    int n = 0, coupe = 1, touche = 0;
+
+    while (ancre->suivant != fin
+           && (!coupe || octets + sizeof note + ENVELOPPE > cible)) {
+        m = ancre->suivant;
+        coupe = m->suivant && coupure(m, m->suivant);
+        if (strcmp(m->texte, note)) n++;
+        retire(&ancre->suivant);
+        touche = 1;
+    }
+    /* La note garde l'alternance des rôles et prévient le modèle. */
+    if (touche && (m = cree(MODELE, note))) {
+        m->suivant = ancre->suivant;
+        ancre->suivant = m;
+    }
+    return n;
+}
+
 int hist_oublie(unsigned long cible)
 {
-    struct message *m, *derniere = tete;
+    struct message *m, *derniere = tete, *etape = NULL;
     int n = 0;
 
     if (!tete) return 0;
     for (m = tete; m; m = m->suivant)
         if (m->role == UTILISATEUR) derniere = m;
-    if (derniere == tete) return 0;
-
-    /* On s'arrête toujours devant une demande, jamais au milieu d'un échange. */
-    while (tete->suivant != derniere
-           && (tete->suivant->role != UTILISATEUR
-               || octets + sizeof note + ENVELOPPE > cible)) {
-        if (strcmp(tete->suivant->texte, note)) n++;
-        retire(&tete->suivant);
-    }
-    /* La note garde l'alternance demande / réponse et prévient le modèle. */
-    if (tete->suivant->role == UTILISATEUR && (m = cree(MODELE, note))) {
-        m->suivant = tete->suivant;
-        tete->suivant = m;
+    if (derniere != tete && octets > cible)
+        n = oublie_apres(tete, derniere, cible);
+    if (octets > cible) {
+        for (m = derniere; m->suivant; m = m->suivant)
+            if (coupure(m, m->suivant)) etape = m->suivant;
+        if (etape) n += oublie_apres(derniere, etape, cible);
     }
     return n;
 }

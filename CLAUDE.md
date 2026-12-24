@@ -5,9 +5,9 @@ relie un modèle de langage à quelques outils (lire, écrire, modifier un
 fichier, lancer une commande). Le nom vient de la Guru Meditation. Volonté de
 l'utilisateur : rester simple, à l'opposé d'Amicode, jugé trop complexe.
 
-Projet créé le 24/12/2026. Première étape faite le même jour : `GuruCode`
-envoie une question et affiche la réponse au fil de l'eau, sans outils ni
-historique. Le `CLAUDE.md` du dossier
+Projet créé le 24/12/2026. État (version 0.3, même jour) : conversation suivie
+avec oubli par blocs, boucle d'agent et outil `read`. Restent `write`, `edit`
+et `run`, avec confirmation, et l'aide-mémoire AmigaDOS à joindre à `run`. Le `CLAUDE.md` du dossier
 parent décrit la machine cible (THEA1200, AmigaOS 3.2.3, RTG, 156 Mo) et les
 moyens de test ; il est chargé automatiquement.
 
@@ -51,6 +51,22 @@ moyens de test ; il est chargé automatiquement.
   réflexion « medium » 10 sur 10 en 62 s (110 à 290 tokens écrits par cas, le
   fichier introuvable est alors traité par `List S:`).
   Avec WinUAE ouvert, la vitesse tient : environ 27 tokens/s reçus.
+
+## Organisation du code
+
+- `src/gurucode.c` : options, requête, lecture de la réponse, boucle d'agent.
+- `src/historique.c` : la conversation et l'oubli. Une demande d'outil (`APPEL`)
+  et son résultat (`RESULTAT`) partent toujours ensemble.
+- `src/outils.c` : description et exécution des outils.
+- `src/reseau.c`, `src/json.c`, `src/texte.c`, `src/commun.c` : le reste.
+- L'oubli se déclenche aux trois quarts du contexte et descend à la moitié de
+  ce seuil, car le serveur relit tout ce qui suit la partie retirée. La
+  densité (tokens par octet) est mesurée à chaque réponse.
+- Un résultat d'outil est limité à un quart du contexte environ ; au-delà, le
+  modèle est invité à relire avec `line=N`.
+- La réflexion du modèle n'est jamais gardée.
+- Pour essayer sans clavier : `GuruCode <questions.txt`, et `CONTEXTE n` pour
+  provoquer l'oubli avec un petit contexte.
 
 ## Compilation
 
@@ -132,6 +148,8 @@ vérifier au fur et à mesure.
 Mesures sous WinUAE le 24/12/2026 (option `MESURE`), première étape :
 exécutable 13 Ko, 17 à 18 Ko pris pendant l'exécution, pile 32 Ko en plus ;
 mémoire libre identique avant et après (`Avail TOTAL`).
+Version 0.3 : exécutable 22 Ko ; 24 Ko pris au plus pour l'historique et les
+tampons en lisant un fichier de 13 Ko en trois fois (contexte de 6 000).
 
 ## Points d'attention
 

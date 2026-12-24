@@ -1,4 +1,4 @@
-/* GuruCode, deuxième étape : une conversation suivie avec le modèle.
+/* GuruCode, troisième étape : un agent qui sait lire des fichiers.
    Tous les textes internes sont en UTF-8, convertis à l'affichage. */
 #include <stdlib.h>
 #include <string.h>
@@ -8,15 +8,17 @@
 #include <dos/rdargs.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
+#include "commun.h"
 #include "historique.h"
 #include "json.h"
+#include "outils.h"
 #include "reseau.h"
 #include "texte.h"
 
 long __stack = 32768;
 
 static const char version[] __attribute__((used)) =
-    "$VER: GuruCode 0.2 (24.12.2026)";
+    "$VER: GuruCode 0.3 (24.12.2026)";
 
 #define MODELE_ARGS "HOTE/K,PORT/K/N,CONTEXTE/K/N,SANSREFLEXION/S,MESURE/S,QUESTION/F"
 enum { A_HOTE, A_PORT, A_CONTEXTE, A_SANSREFLEXION, A_MESURE, A_QUESTION, A_NOMBRE };
@@ -24,7 +26,8 @@ enum { A_HOTE, A_PORT, A_CONTEXTE, A_SANSREFLEXION, A_MESURE, A_QUESTION, A_NOMB
 static const char consignes[] =
     "Tu es GuruCode, un assistant qui travaille sur un Amiga sous AmigaOS 3.2. "
     "Réponds brièvement, dans la langue de l'utilisateur, en texte simple sans "
-    "Markdown ni émoji.";
+    "Markdown ni émoji. Tu disposes d'outils : sers-t'en pour vérifier plutôt "
+    "que de supposer. Après une erreur, cherche une autre voie avant d'abandonner.";
 
 static const char aide[] =
     "/nouveau  oublie la conversation\n"
@@ -38,67 +41,15 @@ static LONG port = 8081;
 static LONG contexte;                       /* du modèle, en tokens */
 static BOOL reflexion, mesure;
 
-/* --- Mémoire --- */
+static struct tampon recu, reponse;         /* ligne reçue ; texte du modèle */
 
-static APTR reserve;
-static ULONG pris, pris_max;
-
-void *memoire_prend(unsigned long n)
-{
-    void *p = AllocPooled(reserve, n);
-
-    if (p && (pris += n) > pris_max) pris_max = pris;
-    return p;
-}
-
-void memoire_rend(void *p, unsigned long n)
-{
-    FreePooled(reserve, p, n);
-    pris -= n;
-}
-
-/* Texte qui grandit selon le besoin, gardé d'un usage à l'autre. */
-struct tampon { char *t; ULONG n, taille; };
-#define TAMPON_MAX 262144UL
-
-static struct tampon recu, reponse;         /* ligne reçue ; réponse du modèle */
-
-static BOOL tampon_ajoute(struct tampon *b, char c)
-{
-    if (b->n + 1 >= b->taille) {
-        ULONG taille = b->taille ? b->taille * 2 : 1024;
-        char *t;
-
-        if (taille > TAMPON_MAX || !(t = memoire_prend(taille))) return FALSE;
-        if (b->t) {
-            CopyMem(b->t, t, b->taille);
-            memoire_rend(b->t, b->taille);
-        }
-        b->t = t;
-        b->taille = taille;
-    }
-    b->t[b->n++] = c;
-    b->t[b->n] = 0;
-    return TRUE;
-}
+/* Outils demandés dans la réponse en cours. Ceux au-delà sont ignorés : le
+   modèle, ne voyant pas leur résultat, les redemandera. */
+#define APPELS_MAX 8
+static struct { struct tampon arguments; short outil; } appels[APPELS_MAX];
+static int appels_n;
 
 /* --- Affichage --- */
-
-static struct utf8 ecran;
-static BOOL console;                        /* sortie vers une fenêtre */
-
-static void affiche(const char *p)
-{
-    BPTR s = Output();
-
-    while (*p) FPuts(s, (STRPTR)utf8_vers_latin1(&ecran, *p++));
-}
-
-/* Séquence de la console : hors conversion, et jamais dans un fichier. */
-static void commande(const char *p)
-{
-    if (console) FPuts(Output(), (STRPTR)p);
-}
 
 static void attente(BOOL debut)
 {
@@ -118,6 +69,39 @@ static LONG instant(void)                   /* en 1/50 s */
 
 /* --- Requête --- */
 
+/* Un tour du modèle : son texte, s'il y en a, et les outils qu'il demande.
+   Rend le dernier message utilisé. */
+static const struct message *emet_modele(const struct message *m)
+{
+    const struct message *dernier = m;
+
+    emet(",{\"role\":\"assistant\",\"content\":\"");
+    /* Plusieurs textes à la suite : une note d'oubli, puis la vraie réponse. */
+    for (; m && m->role == MODELE; dernier = m, m = m->suivant) {
+        if (dernier != m) emet("\\n");
+        emet_json(m->texte);
+    }
+    emet("\"");
+    if (m && m->role == APPEL) {
+        const char *avant = ",\"tool_calls\":[";
+
+        for (; m && m->role == APPEL; dernier = m, m = m->suivant) {
+            emet(avant);
+            emet("{\"type\":\"function\",\"id\":\"c");
+            emet_nombre(m->numero);
+            emet("\",\"function\":{\"name\":\"");
+            emet(outil_nom(m->outil));
+            emet("\",\"arguments\":\"");
+            emet_json(m->texte);
+            emet("\"}}");
+            avant = ",";
+        }
+        emet("]");
+    }
+    emet("}");
+    return dernier;
+}
+
 static void corps_requete(void)
 {
     const struct message *m;
@@ -127,12 +111,20 @@ static void corps_requete(void)
     emet_json(consignes);
     emet("\"}");
     for (m = hist_premier(); m; m = m->suivant) {
-        emet(m->role == UTILISATEUR ? ",{\"role\":\"user\",\"content\":\""
-                                    : ",{\"role\":\"assistant\",\"content\":\"");
-        emet_json(m->texte);
-        emet("\"}");
+        if (m->role == UTILISATEUR) {
+            emet(",{\"role\":\"user\",\"content\":\"");
+            emet_json(m->texte);
+            emet("\"}");
+        } else if (m->role == RESULTAT) {
+            emet(",{\"role\":\"tool\",\"tool_call_id\":\"c");
+            emet_nombre(m->numero);
+            emet("\",\"content\":\"");
+            emet_json(m->texte);
+            emet("\"}");
+        } else m = emet_modele(m);
     }
-    emet("]");
+    emet("],\"tools\":");
+    emet(outils_json);
     if (!reflexion)
         emet(",\"reasoning_budget_tokens\":0,"
              "\"chat_template_kwargs\":{\"enable_thinking\":false}");
@@ -219,7 +211,31 @@ static LONG nombre(char *json) { return json ? atol(json) : 0; }
 
 static LONG tokens_demande, tokens_lus;     /* envoyés ; relus par le serveur */
 
-/* Lit la réponse, l'affiche et la range dans `reponse`. TRUE si complète. */
+/* Morceaux d'appels d'outils. On part du dernier : décoder une chaîne rend
+   illisible ce qui la suit dans le tableau. */
+static BOOL recoit_appels(char *tableau)
+{
+    int i = 0;
+
+    while (json_element(tableau, i)) i++;
+    while (i--) {
+        char *e = json_element(tableau, i), *f = json_membre(e, "function");
+        LONG n = nombre(json_membre(e, "index"));
+        char *nom = json_membre(f, "name"), *t = json_membre(f, "arguments");
+
+        if (n < 0 || n >= APPELS_MAX) continue;
+        while (appels_n <= n) {
+            appels[appels_n].arguments.n = 0;
+            appels[appels_n++].outil = OUTIL_INCONNU;
+        }
+        t = json_chaine(t);
+        if ((nom = json_chaine(nom)) && *nom) appels[n].outil = outil_numero(nom);
+        if (t && !tampon_texte(&appels[n].arguments, t)) return FALSE;
+    }
+    return TRUE;
+}
+
+/* Lit la réponse, l'affiche et la range dans `reponse` et `appels`. TRUE si complète. */
 static BOOL recoit(void)
 {
     enum { ATTENTE, REFLEXION, REPONSE } etat = ATTENTE;
@@ -229,7 +245,7 @@ static BOOL recoit(void)
 
     if (code < 0) return FALSE;
     while ((r = ligne_corps()) > 0) {
-        char *l = recu.t, *choix, *delta, *t;
+        char *l = recu.t, *choix, *delta, *t, *outils;
 
         if (code != 200) {
             erreur_serveur(l, code);
@@ -259,15 +275,16 @@ static BOOL recoit(void)
             etat = REFLEXION;
             attente(TRUE);
         }
-        t = json_chaine(json_membre(delta, "content"));
+        outils = json_membre(delta, "tool_calls");
+        t = json_membre(delta, "content");
+        if (outils && !recoit_appels(outils)) { r = -1; break; }
+        t = json_chaine(t);
         if (t && *t) {
             if (etat == REFLEXION) attente(FALSE);
             etat = REPONSE;
             affiche(t);
             Flush(Output());
-            while (*t)
-                if (!tampon_ajoute(&reponse, *t++)) { r = -1; break; }
-            if (r < 0) break;
+            if (!tampon_texte(&reponse, t)) { r = -1; break; }
         }
     }
     if (etat == REFLEXION) attente(FALSE);
@@ -276,7 +293,7 @@ static BOOL recoit(void)
     else if (reseau_erreur) return FALSE;
     else if (!fini) affiche("La réponse s'est arrêtée avant la fin.\n");
     else if (coupe) affiche("[Réponse coupée : contexte du modèle plein.]\n");
-    else if (etat != REPONSE) affiche("[Réponse vide.]\n");
+    else if (etat != REPONSE && !appels_n) affiche("[Réponse vide.]\n");
     else return TRUE;
     return FALSE;
 }
@@ -286,7 +303,8 @@ static BOOL recoit(void)
 /* Tokens pour 1000 octets : prudent au départ, puis mesuré à chaque réponse. */
 static ULONG densite = 350;
 
-#define OCTETS_ENVOYES (hist_octets() + sizeof consignes)
+#define FIXE (sizeof consignes + outils_json_taille)
+#define OCTETS_ENVOYES (hist_octets() + FIXE)
 
 /* Le serveur relit tout ce qui suit un oubli : on oublie donc rarement, mais
    d'un coup, en passant des trois quarts du contexte à la moitié de cela. */
@@ -297,7 +315,7 @@ static void fait_de_la_place(void)
 
     if (OCTETS_ENVOYES * densite / 1000 <= plein) return;
     cible = plein / 2 * 1000 / densite;
-    cible = cible > sizeof consignes ? cible - sizeof consignes : 0;
+    cible = cible > FIXE ? cible - FIXE : 0;
     if ((n = hist_oublie(cible))) {
         affiche("[Contexte du modèle presque plein : ");
         Printf("%ld", (LONG)n);
@@ -305,22 +323,18 @@ static void fait_de_la_place(void)
     }
 }
 
-/* Une demande en UTF-8 et sa réponse ; rend un code de retour AmigaDOS. */
-static LONG echange(const char *question)
+/* Envoie la conversation et reçoit un tour du modèle. TRUE si complet. */
+static BOOL tour(void)
 {
     LONG debut = instant();
     ULONG octets;
     BOOL ok;
 
-    SetSignal(0, SIGBREAKF_CTRL_C);         /* un Ctrl-C tapé avant ne compte pas */
-    if (!hist_ajoute(UTILISATEUR, question)) {
-        affiche("Mémoire insuffisante pour cette demande.\n");
-        return RETURN_FAIL;
-    }
     fait_de_la_place();
     octets = OCTETS_ENVOYES;
     tokens_demande = tokens_lus = 0;
     reponse.n = 0;
+    appels_n = 0;
     ok = reseau_ouvre(hote, port) && envoie() && recoit();
     reseau_ferme();
     if (reseau_erreur) {
@@ -328,16 +342,87 @@ static LONG echange(const char *question)
         affiche("\n");
     }
     if (tokens_demande) densite = tokens_demande * 1000 / octets + 1;
-
-    /* Une réponse interrompue reste utile ; une demande sans réponse, non. */
-    if (!reponse.n) hist_retire_dernier();
-    else if (!hist_ajoute(MODELE, reponse.t)) {
-        affiche("Mémoire insuffisante : cet échange ne sera pas retenu.\n");
-        hist_retire_dernier();
-    }
     if (mesure)
         Printf("[%ld/50 s ; %ld tokens envoyes sur %ld, %ld relus ; memoire %ld, maximum %ld]\n",
                instant() - debut, tokens_demande, contexte, tokens_lus, pris, pris_max);
+    return ok;
+}
+
+/* Range les appels, puis exécute chacun. Chaque appel doit avoir son résultat,
+   même après un Ctrl-C. FALSE s'il faut s'arrêter là. */
+static BOOL travaille(void)
+{
+    static struct tampon resultat;
+    static short numero;
+    short premier = numero;
+    struct message *m;
+    BOOL suite = TRUE;
+    int i;
+
+    for (i = 0; i < appels_n; i++) {
+        struct tampon *a = &appels[i].arguments;
+
+        /* Un argument mal formé ferait refuser toute la conversation. */
+        if (!json_complet(a->n ? a->t : "")) {
+            a->n = 0;
+            if (!tampon_texte(a, "{}")) return FALSE;
+        }
+        if (!(m = hist_ajoute(APPEL, a->t))) goto plein;
+        m->outil = appels[i].outil;
+        m->numero = numero++;
+    }
+    for (i = 0; i < appels_n; i++) {
+        const char *t = "Interrompu par l'utilisateur.";
+
+        if (suite) {
+            resultat.n = 0;
+            t = outil_execute(appels[i].outil, appels[i].arguments.t, &resultat)
+                ? resultat.t : "Erreur : mémoire insuffisante sur l'Amiga.";
+            if (SetSignal(0, SIGBREAKF_CTRL_C) & SIGBREAKF_CTRL_C) {
+                affiche("Interrompu.\n");
+                interrompu = TRUE;
+                suite = FALSE;
+            }
+        }
+        if (!(m = hist_ajoute(RESULTAT, t))
+            && !(m = hist_ajoute(RESULTAT, "Erreur : mémoire insuffisante."))) goto plein;
+        m->numero = premier + i;
+    }
+    return suite;
+
+plein:
+    /* Pas d'appel sans résultat : on retire tout ce tour. */
+    while ((m = hist_dernier()) && (m->role == APPEL || m->role == RESULTAT)
+           && m->numero >= premier)
+        hist_retire_dernier();
+    affiche("Mémoire insuffisante pour continuer.\n");
+    return FALSE;
+}
+
+/* Une demande en UTF-8, puis autant de tours que le modèle demande d'outils ;
+   rend un code de retour AmigaDOS. */
+static LONG echange(const char *question)
+{
+    struct message *m;
+    BOOL ok;
+
+    SetSignal(0, SIGBREAKF_CTRL_C);         /* un Ctrl-C tapé avant ne compte pas */
+    interrompu = FALSE;
+    if (!hist_ajoute(UTILISATEUR, question)) {
+        affiche("Mémoire insuffisante pour cette demande.\n");
+        return RETURN_FAIL;
+    }
+    do {
+        ok = tour();
+        /* Un texte interrompu reste utile, un appel d'outil non. */
+        if (reponse.n && !hist_ajoute(MODELE, reponse.t)) {
+            affiche("Mémoire insuffisante : cette réponse ne sera pas retenue.\n");
+            ok = FALSE;
+        }
+    } while (ok && appels_n && (ok = travaille()));
+
+    /* Une demande restée sans aucune suite n'est pas gardée. */
+    if ((m = hist_dernier()) && m->role == UTILISATEUR) hist_retire_dernier();
     return ok ? RETURN_OK : interrompu ? RETURN_WARN : RETURN_FAIL;
 }
 
@@ -364,7 +449,7 @@ static LONG conversation(void)
     BOOL clavier = IsInteractive(Input());
     LONG retour = RETURN_OK;
 
-    affiche("GuruCode 0.2, contexte de ");
+    affiche("GuruCode 0.3, contexte de ");
     Printf("%ld", contexte);
     affiche(" tokens. /aide pour les commandes.\n");
     for (;;) {
@@ -418,6 +503,7 @@ int main(void)
             if (a[A_CONTEXTE] && *(LONG *)a[A_CONTEXTE] > 0
                 && *(LONG *)a[A_CONTEXTE] < contexte)
                 contexte = *(LONG *)a[A_CONTEXTE];
+            outils_plafond(contexte);
             retour = a[A_QUESTION] && *(char *)a[A_QUESTION]
                    ? demande((char *)a[A_QUESTION]) : conversation();
         }

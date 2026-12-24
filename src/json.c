@@ -141,3 +141,22 @@ char *json_chaine(char *p)
     *s = 0;
     return debut;
 }
+
+int json_complet(char *p)
+{
+    char *q = blancs(p);
+    int niveau = 0;
+
+    if (*q != '{') return 0;
+    while (*q) {
+        if (*q == '"') {
+            q = apres_chaine(q);
+            if (q[-1] != '"') return 0;
+            continue;
+        }
+        if (*q == '{' || *q == '[') niveau++;
+        else if ((*q == '}' || *q == ']') && !--niveau) return !*blancs(q + 1);
+        q++;
+    }
+    return 0;
+}
