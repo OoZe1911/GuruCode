@@ -6,7 +6,7 @@
 #define ENVELOPPE 24
 #define TAILLE(m) (sizeof(struct message) + (m)->longueur)
 
-static const char note[] = "[Des échanges anciens ont été oubliés ici, faute de place.]";
+static const char note[] = "[Older messages were forgotten here to make room.]";
 
 static struct message *tete;
 static unsigned long octets;

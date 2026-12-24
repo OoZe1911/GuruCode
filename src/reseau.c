@@ -31,7 +31,7 @@ static BOOL echec(const char *message)
 {
     if (SetSignal(0, SIGBREAKF_CTRL_C) & SIGBREAKF_CTRL_C) {
         interrompu = TRUE;
-        message = "Interrompu.";
+        message = "Interrupted.";
     }
     if (!reseau_erreur) reseau_erreur = message;
     return FALSE;
@@ -46,7 +46,7 @@ BOOL reseau_ouvre(const char *hote, LONG port)
     sortie_n = entree_n = entree_i = 0;
     compte_seul = FALSE;
     if (!SocketBase && !(SocketBase = OpenLibrary("bsdsocket.library", 4)))
-        return echec("bsdsocket.library absente : le réseau n'est pas lancé.");
+        return echec("No bsdsocket.library: the network is not running.");
 
     memset(&a, 0, sizeof a);
     a.sin_len = sizeof a;
@@ -55,13 +55,13 @@ BOOL reseau_ouvre(const char *hote, LONG port)
     a.sin_addr.s_addr = inet_addr((STRPTR)hote);
     if (a.sin_addr.s_addr == INADDR_NONE) {
         struct hostent *h = gethostbyname((STRPTR)hote);
-        if (!h) return echec("Nom du serveur introuvable.");
+        if (!h) return echec("Server name not found.");
         memcpy(&a.sin_addr, h->h_addr_list[0], sizeof a.sin_addr);
     }
     if ((prise = socket(AF_INET, SOCK_STREAM, 0)) < 0)
-        return echec("Création de la connexion impossible.");
+        return echec("Cannot create a connection.");
     if (connect(prise, (struct sockaddr *)&a, sizeof a) < 0)
-        return echec("Le serveur ne répond pas : est-il lancé ?");
+        return echec("The server does not answer: is it running?");
     return TRUE;
 }
 
@@ -81,7 +81,7 @@ static void vide(void)
 
     while (i < sortie_n && !reseau_erreur) {
         n = send(prise, sortie + i, sortie_n - i, 0);
-        if (n <= 0) echec("Envoi interrompu par le serveur.");
+        if (n <= 0) echec("The server broke off while sending.");
         else i += n;
     }
     sortie_n = 0;
@@ -136,7 +136,7 @@ static LONG octet(void)
         entree_n = recv(prise, entree, sizeof entree, 0);
         lectures++;
         if (entree_n <= 0) {
-            if (entree_n < 0) echec("Réception interrompue.");
+            if (entree_n < 0) echec("Connection lost while receiving.");
             entree_n = 0;
             return -1;
         }
@@ -156,7 +156,7 @@ static BOOL ligne(char *s, LONG max)
     LONG n = 0, c;
 
     while ((c = octet()) != '\n') {
-        if (c < 0) return echec("Réponse incomplète du serveur.");
+        if (c < 0) return echec("Incomplete answer from the server.");
         if (c != '\r' && n < max - 1) s[n++] = c;
     }
     s[n] = 0;
@@ -182,7 +182,7 @@ LONG reponse_entete(void)
     reste = -1;
     if (!ligne(l, sizeof l)) return -1;
     if (strncmp(l, "HTTP/1.", 7) || strlen(l) < 12) {
-        echec("Ce serveur ne parle pas HTTP.");
+        echec("This server does not speak HTTP.");
         return -1;
     }
     code = atol(l + 9);
@@ -215,7 +215,7 @@ LONG reponse_octet(void)
     }
     if (reste == 0) return -1;
     if ((c = octet()) < 0) {
-        if (reste > 0) echec("Réponse incomplète du serveur.");
+        if (reste > 0) echec("Incomplete answer from the server.");
         return -1;
     }
     if (reste > 0) reste--;

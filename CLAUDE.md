@@ -5,7 +5,7 @@ relie un modèle de langage à quelques outils (lire, écrire, modifier un
 fichier, lancer une commande). Le nom vient de la Guru Meditation. Volonté de
 l'utilisateur : rester simple, à l'opposé d'Amicode, jugé trop complexe.
 
-Projet créé le 24/12/2026. État (version 0.3, même jour) : conversation suivie
+Projet créé le 24/12/2026. État (version 0.4, même jour) : conversation suivie
 avec oubli par blocs, boucle d'agent et outil `read`. Restent `write`, `edit`
 et `run`, avec confirmation, et l'aide-mémoire AmigaDOS à joindre à `run`. Le `CLAUDE.md` du dossier
 parent décrit la machine cible (THEA1200, AmigaOS 3.2.3, RTG, 156 Mo) et les
@@ -65,7 +65,11 @@ moyens de test ; il est chargé automatiquement.
 - Un résultat d'outil est limité à un quart du contexte environ ; au-delà, le
   modèle est invité à relire avec `line=N`.
 - La réflexion du modèle n'est jamais gardée.
-- Pour essayer sans clavier : `GuruCode <questions.txt`, et `CONTEXTE n` pour
+- Langue (décision de l'utilisateur, 24/12/2026) : commandes (`/new`, `/quit`,
+  `/help`), options et textes à l'écran en anglais, comme Pi, OpenCode ou
+  Claude Code ; textes destinés au modèle en anglais aussi, avec la consigne de
+  répondre dans la langue de l'utilisateur. Commentaires du code en français.
+- Pour essayer sans clavier : `GuruCode <questions.txt`, et `CONTEXT n` pour
   provoquer l'oubli avec un petit contexte.
 
 ## Compilation
@@ -145,7 +149,7 @@ Cible (24/12/2026) : une machine à 8 Mo de Fast, par exemple un A1200 avec une
 carte accélératrice ordinaire. C'est une ambition, pas une promesse : à
 vérifier au fur et à mesure.
 
-Mesures sous WinUAE le 24/12/2026 (option `MESURE`), première étape :
+Mesures sous WinUAE le 24/12/2026 (option `MESURE`, devenue `STATS`), première étape :
 exécutable 13 Ko, 17 à 18 Ko pris pendant l'exécution, pile 32 Ko en plus ;
 mémoire libre identique avant et après (`Avail TOTAL`).
 Version 0.3 : exécutable 22 Ko ; 24 Ko pris au plus pour l'historique et les

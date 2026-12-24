@@ -18,21 +18,22 @@
 long __stack = 32768;
 
 static const char version[] __attribute__((used)) =
-    "$VER: GuruCode 0.3 (24.12.2026)";
+    "$VER: GuruCode 0.4 (24.12.2026)";
 
-#define MODELE_ARGS "HOTE/K,PORT/K/N,CONTEXTE/K/N,SANSREFLEXION/S,MESURE/S,QUESTION/F"
-enum { A_HOTE, A_PORT, A_CONTEXTE, A_SANSREFLEXION, A_MESURE, A_QUESTION, A_NOMBRE };
+#define MODELE_ARGS "HOST/K,PORT/K/N,CONTEXT/K/N,NOTHINK/S,STATS/S,PROMPT/F"
+enum { A_HOST, A_PORT, A_CONTEXT, A_NOTHINK, A_STATS, A_PROMPT, A_NOMBRE };
 
 static const char consignes[] =
-    "Tu es GuruCode, un assistant qui travaille sur un Amiga sous AmigaOS 3.2. "
-    "Réponds brièvement, dans la langue de l'utilisateur, en texte simple sans "
-    "Markdown ni émoji. Tu disposes d'outils : sers-t'en pour vérifier plutôt "
-    "que de supposer. Après une erreur, cherche une autre voie avant d'abandonner.";
+    "You are GuruCode, an assistant working on an Amiga running AmigaOS 3.2. "
+    "Always answer in the language the user writes in. Be brief and use plain "
+    "text, without Markdown or emoji. You have tools: use them to check rather "
+    "than guess. After an error, try another way before giving up.";
 
 static const char aide[] =
-    "/nouveau  oublie la conversation\n"
-    "/quitter  termine (ou Ctrl-\\)\n"
-    "Ctrl-C interrompt une réponse.\n";
+    "/new   start a new conversation\n"
+    "/quit  leave GuruCode (or Ctrl-\\)\n"
+    "/help  show this list\n"
+    "Ctrl-C interrupts an answer.\n";
 
 /* --- Réglages --- */
 
@@ -54,7 +55,7 @@ static int appels_n;
 static void attente(BOOL debut)
 {
     if (!console) return;
-    if (debut) affiche("Réflexion…");
+    if (debut) affiche("Thinking...");
     else commande("\r\x9B" "K");
     Flush(Output());
 }
@@ -200,10 +201,10 @@ static void erreur_serveur(char *json, LONG code)
 {
     char *m = json_chaine(json_membre(json_membre(json, "error"), "message"));
 
-    affiche("Le serveur a refusé la demande");
+    affiche("The server refused the request");
     if (code) Printf(" (%ld)", code);
-    affiche(" : ");
-    affiche(m ? m : "raison inconnue");
+    affiche(": ");
+    affiche(m ? m : "unknown reason");
     affiche("\n");
 }
 
@@ -289,11 +290,11 @@ static BOOL recoit(void)
     }
     if (etat == REFLEXION) attente(FALSE);
     if (etat == REPONSE) affiche("\n");
-    if (r < 0) affiche("Mémoire insuffisante pour lire la réponse.\n");
+    if (r < 0) affiche("Not enough memory to read the answer.\n");
     else if (reseau_erreur) return FALSE;
-    else if (!fini) affiche("La réponse s'est arrêtée avant la fin.\n");
-    else if (coupe) affiche("[Réponse coupée : contexte du modèle plein.]\n");
-    else if (etat != REPONSE && !appels_n) affiche("[Réponse vide.]\n");
+    else if (!fini) affiche("The answer stopped before its end.\n");
+    else if (coupe) affiche("[Answer cut short: the model's context is full.]\n");
+    else if (etat != REPONSE && !appels_n) affiche("[Empty answer.]\n");
     else return TRUE;
     return FALSE;
 }
@@ -317,9 +318,9 @@ static void fait_de_la_place(void)
     cible = plein / 2 * 1000 / densite;
     cible = cible > FIXE ? cible - FIXE : 0;
     if ((n = hist_oublie(cible))) {
-        affiche("[Contexte du modèle presque plein : ");
+        affiche("[Model context almost full: ");
         Printf("%ld", (LONG)n);
-        affiche(" messages anciens oubliés.]\n");
+        affiche(" older messages forgotten.]\n");
     }
 }
 
@@ -343,7 +344,7 @@ static BOOL tour(void)
     }
     if (tokens_demande) densite = tokens_demande * 1000 / octets + 1;
     if (mesure)
-        Printf("[%ld/50 s ; %ld tokens envoyes sur %ld, %ld relus ; memoire %ld, maximum %ld]\n",
+        Printf("[%ld/50 s; %ld of %ld tokens sent, %ld processed; memory %ld, peak %ld]\n",
                instant() - debut, tokens_demande, contexte, tokens_lus, pris, pris_max);
     return ok;
 }
@@ -372,20 +373,20 @@ static BOOL travaille(void)
         m->numero = numero++;
     }
     for (i = 0; i < appels_n; i++) {
-        const char *t = "Interrompu par l'utilisateur.";
+        const char *t = "Interrupted by the user.";
 
         if (suite) {
             resultat.n = 0;
             t = outil_execute(appels[i].outil, appels[i].arguments.t, &resultat)
-                ? resultat.t : "Erreur : mémoire insuffisante sur l'Amiga.";
+                ? resultat.t : "Error: not enough memory on the Amiga.";
             if (SetSignal(0, SIGBREAKF_CTRL_C) & SIGBREAKF_CTRL_C) {
-                affiche("Interrompu.\n");
+                affiche("Interrupted.\n");
                 interrompu = TRUE;
                 suite = FALSE;
             }
         }
         if (!(m = hist_ajoute(RESULTAT, t))
-            && !(m = hist_ajoute(RESULTAT, "Erreur : mémoire insuffisante."))) goto plein;
+            && !(m = hist_ajoute(RESULTAT, "Error: not enough memory."))) goto plein;
         m->numero = premier + i;
     }
     return suite;
@@ -395,7 +396,7 @@ plein:
     while ((m = hist_dernier()) && (m->role == APPEL || m->role == RESULTAT)
            && m->numero >= premier)
         hist_retire_dernier();
-    affiche("Mémoire insuffisante pour continuer.\n");
+    affiche("Not enough memory to continue.\n");
     return FALSE;
 }
 
@@ -409,14 +410,14 @@ static LONG echange(const char *question)
     SetSignal(0, SIGBREAKF_CTRL_C);         /* un Ctrl-C tapé avant ne compte pas */
     interrompu = FALSE;
     if (!hist_ajoute(UTILISATEUR, question)) {
-        affiche("Mémoire insuffisante pour cette demande.\n");
+        affiche("Not enough memory for this request.\n");
         return RETURN_FAIL;
     }
     do {
         ok = tour();
         /* Un texte interrompu reste utile, un appel d'outil non. */
         if (reponse.n && !hist_ajoute(MODELE, reponse.t)) {
-            affiche("Mémoire insuffisante : cette réponse ne sera pas retenue.\n");
+            affiche("Not enough memory: this answer will not be remembered.\n");
             ok = FALSE;
         }
     } while (ok && appels_n && (ok = travaille()));
@@ -434,7 +435,7 @@ static LONG demande(const char *latin1)
     LONG retour;
 
     if (!q) {
-        affiche("Mémoire insuffisante pour cette demande.\n");
+        affiche("Not enough memory for this request.\n");
         return RETURN_FAIL;
     }
     latin1_vers_utf8(latin1, q);
@@ -449,9 +450,9 @@ static LONG conversation(void)
     BOOL clavier = IsInteractive(Input());
     LONG retour = RETURN_OK;
 
-    affiche("GuruCode 0.3, contexte de ");
+    affiche("GuruCode 0.4, ");
     Printf("%ld", contexte);
-    affiche(" tokens. /aide pour les commandes.\n");
+    affiche(" token context. Type /help for commands.\n");
     for (;;) {
         char *s = saisie;
         LONG n;
@@ -465,10 +466,10 @@ static LONG conversation(void)
         if (!clavier) Printf("%s\n", (LONG)s);  /* questions lues dans un fichier */
         if (!*s) continue;
         if (*s != '/') retour = demande(s);
-        else if (!strcmp(s, "/quitter")) return retour;
-        else if (!strcmp(s, "/nouveau")) {
+        else if (!strcmp(s, "/quit")) return retour;
+        else if (!strcmp(s, "/new")) {
             hist_vide();
-            affiche("Conversation oubliée.\n");
+            affiche("New conversation.\n");
         } else affiche(aide);
     }
     affiche("\n");
@@ -486,13 +487,13 @@ int main(void)
         PrintFault(IoErr(), (STRPTR)"GuruCode");
         return RETURN_ERROR;
     }
-    if (a[A_HOTE]) hote = (const char *)a[A_HOTE];
+    if (a[A_HOST]) hote = (const char *)a[A_HOST];
     if (a[A_PORT]) port = *(LONG *)a[A_PORT];
-    reflexion = !a[A_SANSREFLEXION];
-    mesure = a[A_MESURE] != 0;
+    reflexion = !a[A_NOTHINK];
+    mesure = a[A_STATS] != 0;
 
     if (!(reserve = CreatePool(MEMF_ANY, 16384, 8192)))
-        affiche("Mémoire insuffisante.\n");
+        affiche("Not enough memory.\n");
     else {
         contexte = demande_contexte();
         if (reseau_erreur && !contexte) {
@@ -500,12 +501,12 @@ int main(void)
             affiche("\n");
         } else {
             if (!contexte) contexte = 8192;     /* serveur sans /props */
-            if (a[A_CONTEXTE] && *(LONG *)a[A_CONTEXTE] > 0
-                && *(LONG *)a[A_CONTEXTE] < contexte)
-                contexte = *(LONG *)a[A_CONTEXTE];
+            if (a[A_CONTEXT] && *(LONG *)a[A_CONTEXT] > 0
+                && *(LONG *)a[A_CONTEXT] < contexte)
+                contexte = *(LONG *)a[A_CONTEXT];
             outils_plafond(contexte);
-            retour = a[A_QUESTION] && *(char *)a[A_QUESTION]
-                   ? demande((char *)a[A_QUESTION]) : conversation();
+            retour = a[A_PROMPT] && *(char *)a[A_PROMPT]
+                   ? demande((char *)a[A_PROMPT]) : conversation();
         }
         DeletePool(reserve);
     }

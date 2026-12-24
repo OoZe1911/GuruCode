@@ -9,10 +9,10 @@
 
 const char outils_json[] =
     "[{\"type\":\"function\",\"function\":{\"name\":\"read\","
-    "\"description\":\"Lit un fichier texte. Un long fichier est rendu en plusieurs fois.\","
+    "\"description\":\"Reads a text file. A long file is returned in several parts.\","
     "\"parameters\":{\"type\":\"object\",\"required\":[\"path\"],\"properties\":{"
-    "\"path\":{\"type\":\"string\",\"description\":\"Chemin AmigaDOS, par exemple S:Startup-Sequence\"},"
-    "\"line\":{\"type\":\"integer\",\"description\":\"Première ligne à lire, 1 par défaut\"}}}}}]";
+    "\"path\":{\"type\":\"string\",\"description\":\"AmigaDOS path, for example S:Startup-Sequence\"},"
+    "\"line\":{\"type\":\"integer\",\"description\":\"First line to read, default 1\"}}}}}]";
 const ULONG outils_json_taille = sizeof outils_json;
 
 static const char *const noms[] = { "read" };
@@ -30,7 +30,7 @@ short outil_numero(const char *nom)
 
 const char *outil_nom(short i)
 {
-    return i >= 0 && i < NOMBRE ? noms[i] : "inconnu";
+    return i >= 0 && i < NOMBRE ? noms[i] : "unknown";
 }
 
 /* Un quart du contexte, à raison de trois octets par token. */
@@ -78,19 +78,19 @@ static BOOL erreur_dos(struct tampon *r, LONG code)
     char t[82], *p = t;
 
     Fault(code, NULL, (STRPTR)t, sizeof t);
-    Printf(" : %s\n", (LONG)t);
-    if (!tampon_texte(r, "Erreur AmigaDOS ") || !ajoute_nombre(r, code)
-        || !tampon_texte(r, " : ")) return FALSE;
+    Printf(": %s\n", (LONG)t);
+    if (!tampon_texte(r, "AmigaDOS error ") || !ajoute_nombre(r, code)
+        || !tampon_texte(r, ": ")) return FALSE;
     while (*p) if (!ajoute_latin1(r, *p++)) return FALSE;
     return TRUE;
 }
 
 static BOOL erreur(struct tampon *r, const char *message)
 {
-    affiche(" : ");
+    affiche(": ");
     affiche(message);
     affiche("\n");
-    return tampon_texte(r, "Erreur : ") && tampon_texte(r, message);
+    return tampon_texte(r, "Error: ") && tampon_texte(r, message);
 }
 
 /* --- Lire --- */
@@ -108,7 +108,7 @@ static BOOL lit(char *chemin, LONG premiere, struct tampon *r)
     UnLock(f);
     if (code) return erreur_dos(r, code);
     if (fib.fib_DirEntryType > 0)
-        return erreur(r, "c'est un tiroir, pas un fichier");
+        return erreur(r, "this is a drawer, not a file");
     if (!(f = Open((STRPTR)chemin, MODE_OLDFILE))) return erreur_dos(r, IoErr());
 
     if (premiere < 1) premiere = 1;
@@ -122,7 +122,7 @@ static BOOL lit(char *chemin, LONG premiere, struct tampon *r)
         if (!c) {
             Close(f);
             r->n = 0;
-            return erreur(r, "fichier binaire, illisible comme texte");
+            return erreur(r, "binary file, not readable as text");
         }
         ok = ajoute_latin1(r, c);
         if (c == '\n') { ligne++; fin_ligne = r->n; }
@@ -132,16 +132,16 @@ static BOOL lit(char *chemin, LONG premiere, struct tampon *r)
     if (!ok) return FALSE;
 
     if (!r->n) {
-        if (premiere > 1) return erreur(r, "le fichier a moins de lignes");
-        affiche(" : vide\n");
-        return tampon_texte(r, "[Fichier vide]");
+        if (premiere > 1) return erreur(r, "the file has fewer lines");
+        affiche(": empty\n");
+        return tampon_texte(r, "[Empty file]");
     }
-    Printf(" (%ld octets%s)\n", r->n, (LONG)(c >= 0 ? ", coupe" : ""));
+    Printf(" (%ld bytes%s)\n", r->n, (LONG)(c >= 0 ? ", cut" : ""));
     if (c < 0) return TRUE;
     if (!fin_ligne)
-        return tampon_texte(r, "\n[Coupé : cette ligne est trop longue pour être lue en entier]");
+        return tampon_texte(r, "\n[Cut: this line is too long to be read whole]");
     r->n = fin_ligne;
-    return tampon_texte(r, "[Coupé ici. Pour la suite, relire avec line=")
+    return tampon_texte(r, "[Cut here. To go on, read again with line=")
         && ajoute_nombre(r, ligne) && tampon_texte(r, "]");
 }
 
@@ -157,11 +157,11 @@ BOOL outil_execute(short outil, char *arguments, struct tampon *r)
     chemin = json_chaine(chemin);
     affiche("* ");
     affiche(outil_nom(outil));
-    if (outil == OUTIL_INCONNU) return erreur(r, "cet outil n'existe pas");
-    if (!chemin || !*chemin) return erreur(r, "il manque path");
+    if (outil == OUTIL_INCONNU) return erreur(r, "this tool does not exist");
+    if (!chemin || !*chemin) return erreur(r, "path is missing");
     affiche(" ");
     affiche(chemin);
-    if (premiere > 1) Printf(", ligne %ld", premiere);
+    if (premiere > 1) Printf(", line %ld", premiere);
     Flush(Output());
     return lit(vers_latin1(chemin), premiere, r);
 }
