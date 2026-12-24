@@ -1,8 +1,38 @@
-/* Vérifie json.c et texte.c sur le Mac (make essai). */
+/* Vérifie json.c, texte.c et historique.c sur le Mac (make essai). */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "../src/json.h"
 #include "../src/texte.h"
+#include "../src/historique.h"
+
+static long pris;
+void *memoire_prend(unsigned long n) { pris += n; return malloc(n); }
+void memoire_rend(void *p, unsigned long n) { pris -= n; free(p); }
+
+/* La conversation en abrégé : U ou M et le premier caractère du texte. */
+static const char *resume(void)
+{
+    static char s[200];
+    const struct message *m;
+    char *p = s;
+    for (m = hist_premier(); m; m = m->suivant) {
+        *p++ = m->role == UTILISATEUR ? 'U' : 'M';
+        *p++ = m->texte[0];
+    }
+    *p = 0;
+    return s;
+}
+static void remplit(int n)
+{
+    char t[101];
+    int i;
+    memset(t, 'x', 100); t[100] = 0;
+    for (i = 0; i < n; i++) {
+        t[0] = '1' + i; hist_ajoute(UTILISATEUR, t);
+        t[0] = 'a' + i; hist_ajoute(MODELE, t);
+    }
+}
 
 static int echecs, total;
 static void egal(const char *quoi, const char *a, const char *b)
@@ -46,6 +76,24 @@ int main(void)
     egal("utf8 invalide", latin("a\x80" "b\xC3z"), "a?bz");
     latin1_vers_utf8("\xE9t\xE9", u);
     egal("vers utf8", u, "été");
+    remplit(5);
+    hist_ajoute(UTILISATEUR, "?");
+    egal("suite", resume(), "U1MaU2MbU3McU4MdU5MeU?");
+    hist_oublie(750);
+    egal("oubli", resume(), "U1M[U4MdU5MeU?");
+    egal("sous la cible", hist_octets() <= 750 ? "oui" : "non", "oui");
+    hist_oublie(500);
+    egal("second oubli", resume(), "U1M[U5MeU?");
+    hist_oublie(0);
+    egal("oubli extreme", resume(), "U1M[U?");
+    egal("plus rien", hist_oublie(0) ? "oui" : "non", "non");
+    egal("note unique", resume(), "U1M[U?");
+    hist_retire_dernier();
+    egal("retrait", resume(), "U1M[");
+    hist_vide();
+    egal("une seule demande", (remplit(0), hist_ajoute(UTILISATEUR, "z"), hist_oublie(0), resume()), "Uz");
+    hist_vide();
+    egal("memoire", pris || hist_octets() ? "fuite" : "", "");
     printf("%d essais, %d échec(s)\n", total, echecs);
     return echecs != 0;
 }
