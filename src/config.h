@@ -1,0 +1,34 @@
+/* User settings: defaults, configuration file, options and commands all go
+   through config_set. No Amiga dependency. */
+#ifndef CONFIG_H
+#define CONFIG_H
+
+enum thinking { THINK_OFF, THINK_LOW, THINK_MEDIUM, THINK_HIGH };
+
+struct config {
+    char host[64], path[64];                /* from ENDPOINT; path without final / */
+    long port;
+    char model[64];                         /* empty: not sent */
+    long context;                           /* 0: ask the server */
+    int thinking;
+    long think_tokens, answer_tokens;
+    char temperature[8];                    /* empty: not sent */
+    int stats;
+};
+
+extern struct config config;
+
+/* Changes a setting. Returns NULL, or what is wrong with it. */
+const char *config_set(const char *name, const char *value);
+
+/* Handles one line of the file, modified in the process. Same result. */
+const char *config_line(char *line);
+
+const char *config_thinking_name(void);
+
+/* Thinking tokens allowed for this context size, 0 if thinking is off. */
+long config_think_budget(long context);
+
+int same_word(const char *a, const char *b);    /* ignores case */
+
+#endif

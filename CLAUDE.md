@@ -5,7 +5,7 @@ relie un modèle de langage à quelques outils (lire, écrire, modifier un
 fichier, lancer une commande). Le nom vient de la Guru Meditation. Volonté de
 l'utilisateur : rester simple, à l'opposé d'Amicode, jugé trop complexe.
 
-Projet créé le 24/12/2026. État (version 0.4, même jour) : conversation suivie
+Projet créé le 24/12/2026. État (version 0.5, même jour) : conversation suivie
 avec oubli par blocs, boucle d'agent et outil `read`. Restent `write`, `edit`
 et `run`, avec confirmation, et l'aide-mémoire AmigaDOS à joindre à `run`. Le `CLAUDE.md` du dossier
 parent décrit la machine cible (THEA1200, AmigaOS 3.2.3, RTG, 156 Mo) et les
@@ -38,7 +38,7 @@ moyens de test ; il est chargé automatiquement.
   fragmenté ; `chat_template_kwargs: {"enable_thinking": false}` et
   `reasoning_budget_tokens: 0` dans la requête coupent la réflexion, même si
   le serveur est lancé avec.
-- Essai `essais/outils_modele.py` (outils simulés, un passage par cas), gemma 4
+- Essai `tests/model_tools.py` (outils simulés, un passage par cas), gemma 4
   12B, sans réflexion, le 24/12/2026 : 9 cas réussis sur 10 avec un aide-mémoire
   AmigaDOS d'environ 165 tokens dans les consignes. Sans lui, 0 sur 5 pour les
   commandes (`ls`, `free`, `fs_info`, `ALL` oublié) : il est indispensable.
@@ -55,11 +55,16 @@ moyens de test ; il est chargé automatiquement.
 ## Organisation du code
 
 - `src/gurucode.c` : options, requête, lecture de la réponse, boucle d'agent.
-- `src/historique.c` : la conversation et l'oubli. Une demande d'outil (`APPEL`)
-  et son résultat (`RESULTAT`) partent toujours ensemble.
-- `src/outils.c` : description et exécution des outils.
-- `src/reseau.c`, `src/json.c`, `src/texte.c`, `src/commun.c` : le reste.
-- L'oubli se déclenche aux trois quarts du contexte et descend à la moitié de
+- `src/config.c` : réglages ; fichier, options et commandes passent tous par
+  `config_set`.
+- `src/history.c` : la conversation et l'oubli. Une demande d'outil (`CALL`)
+  et son résultat (`RESULT`) partent toujours ensemble.
+- `src/tools.c` : description et exécution des outils.
+- `src/network.c`, `src/json.c`, `src/text.c`, `src/common.c` : le reste.
+- `config.c`, `history.c`, `json.c` et `text.c` ne dépendent pas de l'Amiga et
+  sont vérifiés sur le Mac par `make test`.
+- L'oubli se déclenche quand il ne reste plus la place de la réflexion et de la
+  réponse (au plus tard aux trois quarts du contexte) et descend à la moitié de
   ce seuil, car le serveur relit tout ce qui suit la partie retirée. La
   densité (tokens par octet) est mesurée à chaque réponse.
 - Un résultat d'outil est limité à un quart du contexte environ ; au-delà, le
@@ -68,10 +73,29 @@ moyens de test ; il est chargé automatiquement.
 - Langue (décision de l'utilisateur, 24/12/2026) : commandes (`/new`, `/quit`,
   `/help`), options et textes à l'écran en anglais, comme Pi, OpenCode ou
   Claude Code ; textes destinés au modèle en anglais aussi, avec la consigne de
-  répondre dans la langue de l'utilisateur. Commentaires du code en anglais ; noms de
-  fonctions et de variables encore en français.
+  répondre dans la langue de l'utilisateur. Code entièrement en anglais (noms et
+  commentaires) ; `CLAUDE.md` et messages git en français. Reste en français :
+  `tests/model_tools.py`, à reprendre avec l'outil `run`.
 - Pour essayer sans clavier : `GuruCode <questions.txt`, et `CONTEXT n` pour
   provoquer l'oubli avec un petit contexte.
+
+## Réglages
+
+Fichier `GuruCode.conf`, à côté du programme (`PROGDIR:`), une ligne
+`NOM = valeur` par réglage, commenté en anglais ; `CONFIG fichier` en désigne un
+autre. Priorité : valeurs par défaut, fichier, options, puis commandes `/`
+(valables pour la session, jamais réécrites dans le fichier). Une erreur dans le
+fichier arrête le programme avec le numéro de ligne.
+
+- Le contexte est demandé au serveur (`CONTEXT = AUTO`).
+- Vérifié le 24/12/2026 : le `reasoning_effort` de la requête n'a aucun effet
+  sur gemma 4. Les niveaux (`/thinking`, `/effort`) règlent donc une limite en
+  tokens, `reasoning_budget_tokens` : `low` = un quart de `THINKTOKENS`,
+  `medium` = `THINKTOKENS` (2 048), `high` = quatre fois, au plus la moitié du
+  contexte.
+- `reasoning_budget_message` est nécessaire : sans lui, gemma, arrêté net avec
+  une limite très basse, continuait sa réflexion dans la réponse.
+- Pas de copies `.bak` (décision de l'utilisateur, 24/12/2026).
 
 ## Compilation
 
@@ -88,8 +112,7 @@ peut fusionner deux mises à zéro voisines (`clr.w` puis `clr.l`) en un seul
 démarre alors avec une valeur au hasard. `-fno-peephole2` est donc obligatoire
 (dans le `Makefile`). Le portage MicroPython pourrait être touché aussi.
 
-`make` produit `construction/GuruCode` ; `make essai` vérifie sur le Mac
-l'analyse JSON et l'encodage (`json.c`, `texte.c`, sans dépendance Amiga).
+`make` produit `build/GuruCode` ; `make test` lance les vérifications sur le Mac.
 
 Référence à lire avant d'écrire du code réseau ou système :
 `/Users/fabrice/git-repository/micropython-amiga-port/ports/amiga/CLAUDE.md`.

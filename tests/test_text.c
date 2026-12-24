@@ -1,10 +1,11 @@
-/* Checks json.c, text.c and history.c on the Mac (make test). */
+/* Checks json.c, text.c, history.c and config.c on the Mac (make test). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "../src/json.h"
 #include "../src/text.h"
 #include "../src/history.h"
+#include "../src/config.h"
 
 static long mem_used;
 void *mem_alloc(unsigned long n) { mem_used += n; return malloc(n); }
@@ -40,7 +41,7 @@ static void check(const char *what, const char *a, const char *b)
     total++;
     if (a == b || (a && b && !strcmp(a, b))) return;
     failures++;
-    printf("ECHEC %s : [%s] au lieu de [%s]\n", what, a ? a : "NULL", b ? b : "NULL");
+    printf("FAILED %s: [%s] instead of [%s]\n", what, a ? a : "NULL", b ? b : "NULL");
 }
 static const char *latin1(const char *p)
 {
@@ -125,6 +126,41 @@ int main(void)
     check("complet", json_is_complete(" {\"a\":\"}\",\"b\":[1]} ") ? "oui" : "non", "oui");
     check("incomplet", json_is_complete("{\"a\":\"b}") || json_is_complete("{\"a\":[1}") || json_is_complete("") ? "oui" : "non", "non");
     check("memoire", mem_used || history_bytes() ? "fuite" : "", "");
-    printf("%d essais, %d échec(s)\n", total, failures);
+    {
+        char l1[] = "  # comment\n", l2[] = "\n", l3[] = " thinking =  High \r\n", l4[] = "nonsense\n", l5[] = "COLOR = red";
+        check("comment", config_line(l1), NULL);
+        check("blank line", config_line(l2), NULL);
+        check("line", config_line(l3), NULL);
+        check("level", config_thinking_name(), "high");
+        check("no equals", config_line(l4), "expected NAME = value");
+        check("unknown", config_line(l5), "unknown setting");
+        check("budget high", config_think_budget(100000) == 8192 ? "ok" : "", "ok");
+        check("budget capped", config_think_budget(8000) == 4000 ? "ok" : "", "ok");
+        config_set("THINKING", "low");
+        check("budget low", config_think_budget(100000) == 512 ? "ok" : "", "ok");
+        check("endpoint", config_set("ENDPOINT", "http://mac.local:1234/v1/"), NULL);
+        check("host", config.host, "mac.local");
+        check("path", config.path, "/v1");
+        check("port", config.port == 1234 ? "ok" : "", "ok");
+        check("short endpoint", config_set("ENDPOINT", "10.0.0.2"), NULL);
+        check("default port", config.port == 80 && !*config.path ? "ok" : "", "ok");
+        check("https", config_set("ENDPOINT", "https://x/v1"), "https is not supported, use http");
+        check("bad port", config_set("ENDPOINT", "http://x:99999/v1"), "bad port number");
+        check("bad port text", config_set("ENDPOINT", "http://x:80a/v1"), "bad port number");
+        check("kept", config.host, "10.0.0.2");
+        check("temperature", config_set("TEMPERATURE", "0.7"), NULL);
+        check("bad temperature", config_set("TEMPERATURE", "1,5") ? "refused" : "", "refused");
+        check("json injection", config_set("TEMPERATURE", "1.") ? "refused" : "", "refused");
+        check("context", config_set("CONTEXT", "12x"), "expected a number");
+        check("context auto", config_set("CONTEXT", "Auto"), NULL);
+    }
+    {   /* the file shipped with the program must be valid */
+        FILE *f = fopen("GuruCode.conf", "r");
+        char line[256]; const char *e = f ? NULL : "missing";
+        while (f && !e && fgets(line, sizeof line, f)) e = config_line(line);
+        if (f) fclose(f);
+        check("shipped file", e, NULL);
+    }
+    printf("%d tests, %d failure(s)\n", total, failures);
     return failures != 0;
 }

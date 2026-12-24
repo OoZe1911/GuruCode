@@ -4,8 +4,8 @@ CC     = /opt/amiga/bin/m68k-amigaos-gcc
 # neighbouring clears (clr.w then clr.l) and leaves 2 bytes uncleared.
 CFLAGS = -noixemul -m68020 -O2 -fno-peephole2 -Wall -Wextra -Wno-pointer-sign \
          -fdata-sections -ffunction-sections
-SOURCES = src/gurucode.c src/common.c src/tools.c src/network.c src/json.c src/text.c src/history.c
-OBJECTS  = $(SOURCES:src/%.c=build/%.o)
+SOURCES = src/gurucode.c src/config.c src/common.c src/tools.c src/network.c src/json.c src/text.c src/history.c
+OBJECTS = $(SOURCES:src/%.c=build/%.o)
 
 build/GuruCode: $(OBJECTS)
 	$(CC) -noixemul -m68020 -Wl,--gc-sections -s -o $@ $(OBJECTS)
@@ -17,7 +17,7 @@ build/%.o: src/%.c $(wildcard src/*.h) Makefile
 test:
 	@mkdir -p build
 	cc -Wall -Wextra -fsanitize=address,undefined -g -o build/tests \
-		tests/test_text.c src/json.c src/text.c src/history.c
+		tests/test_text.c src/json.c src/text.c src/history.c src/config.c
 	build/tests
 
 .PHONY: test

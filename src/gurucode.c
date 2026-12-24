@@ -9,6 +9,7 @@
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include "common.h"
+#include "config.h"
 #include "history.h"
 #include "json.h"
 #include "tools.h"
@@ -18,10 +19,11 @@
 long __stack = 32768;
 
 static const char version[] __attribute__((used)) =
-    "$VER: GuruCode 0.4 (24.12.2026)";
+    "$VER: GuruCode 0.5 (24.12.2026)";
 
-#define ARG_TEMPLATE "HOST/K,PORT/K/N,CONTEXT/K/N,NOTHINK/S,STATS/S,PROMPT/F"
-enum { A_HOST, A_PORT, A_CONTEXT, A_NOTHINK, A_STATS, A_PROMPT, A_COUNT };
+#define ARG_TEMPLATE "CONFIG/K,ENDPOINT/K,MODEL/K,CONTEXT/K,THINKING/K,STATS/S,PROMPT/F"
+#define CONFIG_FILE "PROGDIR:GuruCode.conf"
+enum { A_CONFIG, A_ENDPOINT, A_MODEL, A_CONTEXT, A_THINKING, A_STATS, A_PROMPT, A_COUNT };
 
 static const char system_prompt[] =
     "You are GuruCode, an assistant working on an Amiga running AmigaOS 3.2. "
@@ -30,17 +32,15 @@ static const char system_prompt[] =
     "than guess. After an error, try another way before giving up.";
 
 static const char help_text[] =
-    "/new   start a new conversation\n"
-    "/quit  leave GuruCode (or Ctrl-\\)\n"
-    "/help  show this list\n"
+    "/new               start a new conversation\n"
+    "/thinking [level]  show or set thinking: off, low, medium, high (or /effort)\n"
+    "/model [name]      show or set the model name\n"
+    "/settings          show the current settings\n"
+    "/help              show this list\n"
+    "/quit              leave GuruCode (or Ctrl-\\)\n"
     "Ctrl-C interrupts an answer.\n";
 
-/* --- Settings --- */
-
-static const char *host = "127.0.0.1";
-static LONG port = 8081;
-static LONG context;                       /* of the model, in tokens */
-static BOOL thinking, stats;
+static LONG context;                        /* of the model, in tokens */
 
 static struct buffer received, answer;         /* received line; text from the model */
 
@@ -107,7 +107,22 @@ static void put_body(void)
 {
     const struct message *m;
 
-    put("{\"stream\":true,\"stream_options\":{\"include_usage\":true}"
+    LONG budget = config_think_budget(context);
+
+    put("{");
+    if (*config.model) {
+        put("\"model\":\"");
+        put_json(config.model);
+        put("\",");
+    }
+    if (*config.temperature) {
+        put("\"temperature\":");
+        put(config.temperature);
+        put(",");
+    }
+    put("\"max_tokens\":");
+    put_number(budget + config.answer_tokens);
+    put(",\"stream\":true,\"stream_options\":{\"include_usage\":true}"
          ",\"messages\":[{\"role\":\"system\",\"content\":\"");
     put_json(system_prompt);
     put("\"}");
@@ -126,19 +141,24 @@ static void put_body(void)
     }
     put("],\"tools\":");
     put(tools_json);
-    if (!thinking)
-        put(",\"reasoning_budget_tokens\":0,"
-             "\"chat_template_kwargs\":{\"enable_thinking\":false}");
-    put("}");
+    /* A budget works with every model, unlike named effort levels. The message
+       keeps the model from going on thinking in its answer. */
+    put(",\"reasoning_budget_tokens\":");
+    put_number(budget);
+    put(budget ? ",\"reasoning_budget_message\":\"\\nI have thought enough. Final answer now.\""
+                 ",\"chat_template_kwargs\":{\"enable_thinking\":true}}"
+               : ",\"chat_template_kwargs\":{\"enable_thinking\":false}}");
 }
 
-static void put_request_line(const char *start)
+static void put_request_line(const char *method, const char *path, const char *end)
 {
-    put(start);
+    put(method);
+    put(path);
+    put(end);
     put(" HTTP/1.1\r\nHost: ");
-    put(host);
+    put(config.host);
     put(":");
-    put_number(port);
+    put_number(config.port);
     put("\r\nConnection: close\r\n");
 }
 
@@ -150,7 +170,7 @@ static BOOL send_request(void)
     put_body();
     size = count_end();
 
-    put_request_line("POST /v1/chat/completions");
+    put_request_line("POST ", config.path, "/chat/completions");
     put("Content-Type: application/json\r\nContent-Length: ");
     put_number(size);
     put("\r\n\r\n");
@@ -166,8 +186,8 @@ static LONG query_context(void)
     LONG c, n = 0;
     int i = 0;
 
-    if (network_open(host, port)) {
-        put_request_line("GET /props");
+    if (network_open(config.host, config.port)) {
+        put_request_line("GET ", "/props", "");
         put("\r\n");
         if (put_flush() && response_status() == 200) {
             while (key[i] && (c = response_byte()) >= 0)
@@ -294,7 +314,7 @@ static BOOL receive_answer(void)
     if (r < 0) print("Not enough memory to read the answer.\n");
     else if (network_error) return FALSE;
     else if (!done) print("The answer stopped before its end.\n");
-    else if (cut) print("[Answer cut short: the model's context is full.]\n");
+    else if (cut) print("[Answer cut short: it reached the token limit.]\n");
     else if (state != ANSWERING && !call_count) print("[Empty answer.]\n");
     else return TRUE;
     return FALSE;
@@ -309,11 +329,16 @@ static ULONG density = 350;
 #define SENT_BYTES (history_bytes() + FIXED_BYTES)
 
 /* The server processes again everything after a cut. So we forget rarely but in
-   bulk, going from three quarters of the context down to half of that. */
+   bulk, going down to half of what fits beside the thinking and the answer. */
 static void make_room(void)
 {
-    ULONG full = context * 3 / 4, target;
+    LONG room = context - config_think_budget(context) - config.answer_tokens;
+    ULONG full, target;
     int n;
+
+    if (room > context * 3 / 4) room = context * 3 / 4;
+    if (room < context / 4) room = context / 4;
+    full = room;
 
     if (SENT_BYTES * density / 1000 <= full) return;
     target = full / 2 * 1000 / density;
@@ -337,14 +362,14 @@ static BOOL turn(void)
     prompt_tokens = processed_tokens = 0;
     answer.n = 0;
     call_count = 0;
-    ok = network_open(host, port) && send_request() && receive_answer();
+    ok = network_open(config.host, config.port) && send_request() && receive_answer();
     network_close();
     if (network_error) {
         print(network_error);
         print("\n");
     }
     if (prompt_tokens) density = prompt_tokens * 1000 / bytes + 1;
-    if (stats)
+    if (config.stats)
         Printf("[%ld/50 s; %ld of %ld tokens sent, %ld processed; memory %ld, peak %ld]\n",
                now() - start, prompt_tokens, context, processed_tokens, mem_used, mem_peak);
     return ok;
@@ -445,15 +470,61 @@ static LONG ask(const char *latin1)
     return status;
 }
 
+static void show_level(const char *title)
+{
+    LONG budget = config_think_budget(context);
+
+    Printf("%s%s", (LONG)title, (LONG)config_thinking_name());
+    if (budget) Printf(", up to %ld tokens", budget);
+    print("\n");
+}
+
+static void show_settings(void)
+{
+    Printf("Endpoint     http://%s:%ld%s\n", (LONG)config.host, config.port, (LONG)config.path);
+    Printf("Model        %s\n", (LONG)(*config.model ? config.model : "(chosen by the server)"));
+    Printf("Context      %ld tokens%s\n", context, (LONG)(config.context ? "" : " (auto)"));
+    show_level("Thinking     ");
+    Printf("Answers      up to %ld tokens\n", config.answer_tokens);
+    Printf("Temperature  %s\n", (LONG)(*config.temperature ? config.temperature : "(chosen by the server)"));
+}
+
+/* A line starting with /, except /quit. */
+static void command(char *s)
+{
+    char *value = s;
+    const char *error = NULL;
+
+    while (*value && *value != ' ') value++;
+    if (*value) *value++ = 0;
+    while (*value == ' ') value++;
+
+    if (same_word(s, "/new")) {
+        history_clear();
+        print("New conversation.\n");
+    } else if (same_word(s, "/thinking") || same_word(s, "/effort")) {
+        if (*value) error = config_set("THINKING", value);
+        if (!error) show_level("Thinking: ");
+    } else if (same_word(s, "/model")) {
+        if (*value) error = config_set("MODEL", value);
+        if (!error) Printf("Model: %s\n",
+                           (LONG)(*config.model ? config.model : "(chosen by the server)"));
+    } else if (same_word(s, "/settings")) show_settings();
+    else {
+        if (!same_word(s, "/help")) Printf("Unknown command: %s\n", (LONG)s);
+        print(help_text);
+    }
+    if (error) Printf("%s: %s\n", (LONG)s, (LONG)error);
+}
+
 static LONG chat_loop(void)
 {
     static char input_line[1024];
     BOOL interactive = IsInteractive(Input());
     LONG status = RETURN_OK;
 
-    print("GuruCode 0.4, ");
-    Printf("%ld", context);
-    print(" token context. Type /help for commands.\n");
+    Printf("GuruCode 0.5, %ld token context, thinking %s. Type /help for commands.\n",
+           context, (LONG)config_thinking_name());
     for (;;) {
         char *s = input_line;
         LONG n;
@@ -467,14 +538,59 @@ static LONG chat_loop(void)
         if (!interactive) Printf("%s\n", (LONG)s);  /* questions read from a file */
         if (!*s) continue;
         if (*s != '/') status = ask(s);
-        else if (!strcmp(s, "/quit")) return status;
-        else if (!strcmp(s, "/new")) {
-            history_clear();
-            print("New conversation.\n");
-        } else print(help_text);
+        else if (same_word(s, "/quit")) return status;
+        else command(s);
     }
     print("\n");
     return status;
+}
+
+/* --- Start --- */
+
+/* Reads the configuration file. Without a file of its own the program runs on
+   its defaults, but a file named by the user must exist. */
+static BOOL read_config(const char *name)
+{
+    char line[256];
+    const char *error = NULL;
+    LONG number = 0;
+    BPTR f = Open((STRPTR)(name ? name : CONFIG_FILE), MODE_OLDFILE);
+
+    if (!f) {
+        if (name || IoErr() != ERROR_OBJECT_NOT_FOUND) {
+            PrintFault(IoErr(), (STRPTR)(name ? name : CONFIG_FILE));
+            return FALSE;
+        }
+        return TRUE;
+    }
+    while (!error && FGets(f, (STRPTR)line, sizeof line - 1)) {
+        number++;
+        error = config_line(line);
+    }
+    Close(f);
+    if (error) Printf("%s, line %ld: %s\n", (LONG)(name ? name : CONFIG_FILE), number, (LONG)error);
+    return !error;
+}
+
+/* Options given on the command line win over the file. */
+static BOOL read_options(const LONG *a)
+{
+    static const struct { short index; const char *name; } options[] = {
+        { A_ENDPOINT, "ENDPOINT" }, { A_MODEL, "MODEL" },
+        { A_CONTEXT, "CONTEXT" }, { A_THINKING, "THINKING" },
+    };
+    unsigned i;
+
+    for (i = 0; i < sizeof options / sizeof *options; i++) {
+        const char *error, *value = (const char *)a[options[i].index];
+
+        if (value && (error = config_set(options[i].name, value))) {
+            Printf("%s: %s\n", (LONG)options[i].name, (LONG)error);
+            return FALSE;
+        }
+    }
+    if (a[A_STATS]) config.stats = TRUE;
+    return TRUE;
 }
 
 int main(void)
@@ -488,23 +604,20 @@ int main(void)
         PrintFault(IoErr(), (STRPTR)"GuruCode");
         return RETURN_ERROR;
     }
-    if (a[A_HOST]) host = (const char *)a[A_HOST];
-    if (a[A_PORT]) port = *(LONG *)a[A_PORT];
-    thinking = !a[A_NOTHINK];
-    stats = a[A_STATS] != 0;
-
-    if (!(pool = CreatePool(MEMF_ANY, 16384, 8192)))
+    if (!read_config((const char *)a[A_CONFIG]) || !read_options(a)) status = RETURN_ERROR;
+    else if (!(pool = CreatePool(MEMF_ANY, 16384, 8192)))
         print("Not enough memory.\n");
     else {
-        context = query_context();
-        if (network_error && !context) {
+        LONG announced = query_context();
+
+        if (network_error && !announced) {
             print(network_error);
             print("\n");
         } else {
-            if (!context) context = 8192;     /* server without /props */
-            if (a[A_CONTEXT] && *(LONG *)a[A_CONTEXT] > 0
-                && *(LONG *)a[A_CONTEXT] < context)
-                context = *(LONG *)a[A_CONTEXT];
+            /* Never more than the server has; 8192 if nobody knows. */
+            context = config.context;
+            if (!context || (announced && context > announced))
+                context = announced ? announced : 8192;
             tools_set_limit(context);
             status = a[A_PROMPT] && *(char *)a[A_PROMPT]
                    ? ask((char *)a[A_PROMPT]) : chat_loop();
