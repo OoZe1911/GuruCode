@@ -12,6 +12,12 @@ struct utf8 { unsigned long code; int left; };
    longer than the original UTF-8 character. */
 const char *utf8_to_latin1(struct utf8 *e, unsigned char o);
 
+/* Same, but control codes are kept: for file contents and names. */
+const char *utf8_to_file(struct utf8 *e, unsigned char o);
+
+/* Position of `what` in `in` from `start`, or -1. Works on any bytes. */
+long find_bytes(const char *in, long in_len, const char *what, long len, long start);
+
 /* Converts to UTF-8; `s` must have room for 2 * strlen(p) + 1. */
 void latin1_to_utf8(const char *p, char *s);
 

@@ -19,7 +19,7 @@
 long __stack = 32768;
 
 static const char version[] __attribute__((used)) =
-    "$VER: GuruCode 0.5 (24.12.2026)";
+    "$VER: GuruCode 0.6 (24.12.2026)";
 
 #define ARG_TEMPLATE "CONFIG/K,ENDPOINT/K,MODEL/K,CONTEXT/K,THINKING/K,STATS/S,PROMPT/F"
 #define CONFIG_FILE "PROGDIR:GuruCode.conf"
@@ -27,7 +27,8 @@ enum { A_CONFIG, A_ENDPOINT, A_MODEL, A_CONTEXT, A_THINKING, A_STATS, A_PROMPT, 
 
 static const char system_prompt[] =
     "You are GuruCode, an assistant working on an Amiga running AmigaOS 3.2. "
-    "Always answer in the language the user writes in. Be brief and use plain "
+    "Always answer in the language the user writes in, with its accented letters "
+    "(é, à, ü...). Be brief and use plain "
     "text, without Markdown or emoji. You have tools: use them to check rather "
     "than guess. After an error, try another way before giving up.";
 
@@ -35,6 +36,7 @@ static const char help_text[] =
     "/new               start a new conversation\n"
     "/thinking [level]  show or set thinking: off, low, medium, high (or /effort)\n"
     "/model [name]      show or set the model name\n"
+    "/confirm [on|off]  show or set asking before a file is changed\n"
     "/settings          show the current settings\n"
     "/help              show this list\n"
     "/quit              leave GuruCode (or Ctrl-\\)\n"
@@ -386,6 +388,7 @@ static BOOL run_calls(void)
     BOOL go_on = TRUE;
     int i;
 
+    tool_refused = FALSE;
     for (i = 0; i < call_count; i++) {
         struct buffer *a = &calls[i].arguments;
 
@@ -399,12 +402,14 @@ static BOOL run_calls(void)
         m->number = number++;
     }
     for (i = 0; i < call_count; i++) {
-        const char *t = "Interrupted by the user.";
+        const char *t = tool_refused ? "Not run: the user refused the previous change."
+                                     : "Interrupted by the user.";
 
         if (go_on) {
             result.n = 0;
             t = tool_run(calls[i].tool, calls[i].arguments.t, &result)
                 ? result.t : "Error: not enough memory on the Amiga.";
+            if (tool_refused) go_on = FALSE;    /* the user takes over */
             if (SetSignal(0, SIGBREAKF_CTRL_C) & SIGBREAKF_CTRL_C) {
                 print("Interrupted.\n");
                 interrupted = TRUE;
@@ -434,7 +439,7 @@ static LONG exchange(const char *question)
     BOOL ok;
 
     SetSignal(0, SIGBREAKF_CTRL_C);         /* a Ctrl-C typed earlier does not count */
-    interrupted = FALSE;
+    interrupted = tool_refused = FALSE;
     if (!history_add(USER, question)) {
         print("Not enough memory for this request.\n");
         return RETURN_FAIL;
@@ -450,7 +455,7 @@ static LONG exchange(const char *question)
 
     /* A request that got no answer at all is not kept. */
     if ((m = history_last()) && m->role == USER) history_remove_last();
-    return ok ? RETURN_OK : interrupted ? RETURN_WARN : RETURN_FAIL;
+    return ok ? RETURN_OK : interrupted || tool_refused ? RETURN_WARN : RETURN_FAIL;
 }
 
 /* Converts the input and starts the exchange. */
@@ -486,6 +491,7 @@ static void show_settings(void)
     Printf("Context      %ld tokens%s\n", context, (LONG)(config.context ? "" : " (auto)"));
     show_level("Thinking     ");
     Printf("Answers      up to %ld tokens\n", config.answer_tokens);
+    Printf("Confirm      %s\n", (LONG)(config.confirm ? "on" : "off"));
     Printf("Temperature  %s\n", (LONG)(*config.temperature ? config.temperature : "(chosen by the server)"));
 }
 
@@ -509,6 +515,9 @@ static void command(char *s)
         if (*value) error = config_set("MODEL", value);
         if (!error) Printf("Model: %s\n",
                            (LONG)(*config.model ? config.model : "(chosen by the server)"));
+    } else if (same_word(s, "/confirm")) {
+        if (*value) error = config_set("CONFIRM", value);
+        if (!error) Printf("Confirm: %s\n", (LONG)(config.confirm ? "on" : "off"));
     } else if (same_word(s, "/settings")) show_settings();
     else {
         if (!same_word(s, "/help")) Printf("Unknown command: %s\n", (LONG)s);
@@ -523,7 +532,7 @@ static LONG chat_loop(void)
     BOOL interactive = IsInteractive(Input());
     LONG status = RETURN_OK;
 
-    Printf("GuruCode 0.5, %ld token context, thinking %s. Type /help for commands.\n",
+    Printf("GuruCode 0.6, %ld token context, thinking %s. Type /help for commands.\n",
            context, (LONG)config_thinking_name());
     for (;;) {
         char *s = input_line;

@@ -5,9 +5,9 @@ relie un modèle de langage à quelques outils (lire, écrire, modifier un
 fichier, lancer une commande). Le nom vient de la Guru Meditation. Volonté de
 l'utilisateur : rester simple, à l'opposé d'Amicode, jugé trop complexe.
 
-Projet créé le 24/12/2026. État (version 0.5, même jour) : conversation suivie
-avec oubli par blocs, boucle d'agent et outil `read`. Restent `write`, `edit`
-et `run`, avec confirmation, et l'aide-mémoire AmigaDOS à joindre à `run`. Le `CLAUDE.md` du dossier
+Projet créé le 24/12/2026. État (version 0.6, même jour) : conversation suivie
+avec oubli par blocs, boucle d'agent, réglages, outils `read`, `write` et
+`edit` avec confirmation. Reste `run`, avec l'aide-mémoire AmigaDOS. Le `CLAUDE.md` du dossier
 parent décrit la machine cible (THEA1200, AmigaOS 3.2.3, RTG, 156 Mo) et les
 moyens de test ; il est chargé automatiquement.
 
@@ -78,6 +78,24 @@ moyens de test ; il est chargé automatiquement.
   `tests/model_tools.py`, à reprendre avec l'outil `run`.
 - Pour essayer sans clavier : `GuruCode <questions.txt`, et `CONTEXT n` pour
   provoquer l'oubli avec un petit contexte.
+
+## Écriture des fichiers
+
+- Le nouveau contenu passe par `GuruCode.tmp`, dans le même tiroir, puis
+  remplace l'ancien ; protections et commentaire sont conservés, un fichier
+  protégé en écriture est refusé. Le cas du disque plein est prévu dans le code
+  mais n'a pas été essayé.
+- `edit` cherche les octets exacts et recopie le reste tel quel (vérifié avec
+  des codes de commande, des fins de ligne Windows et des octets 0x80 à 0xFF).
+- Un refus arrête le travail et rend la main : sinon gemma essaie aussitôt un
+  autre moyen. « Always » vaut pour la session (`/confirm on` pour revenir).
+- `pr_WindowPtr` vaut -1 pendant un outil : pas de fenêtre « Please insert
+  volume » pour un volume inventé par le modèle.
+- Description de `edit` : avec `old` / `new`, gemma recopiait les lignes
+  voisines (3 réussites sur 6) ; avec `old_text` / `new_text` et la précision
+  « Never repeat here the lines before or after », 6 sur 6 (24/12/2026).
+- Risque connu : le modèle peut employer `write` sur un fichier existant et en
+  perdre une partie.
 
 ## Réglages
 

@@ -154,6 +154,17 @@ int main(void)
         check("context", config_set("CONTEXT", "12x"), "expected a number");
         check("context auto", config_set("CONTEXT", "Auto"), NULL);
     }
+    check("control code on screen", latin1("a\rb"), "ab");
+    {
+        struct utf8 s = { 0, 0 };
+        check("control code in file", utf8_to_file(&s, '\r'), "\r");
+        utf8_to_file(&s, 0xC2);
+        check("0x9B in file", utf8_to_file(&s, 0x9B), "\x9B");
+    }
+    check("find", find_bytes("aab\0aab", 7, "aab", 3, 1) == 4 ? "ok" : "", "ok");
+    check("find at end only", find_bytes("aab", 3, "aabc", 4, 0) == -1 ? "ok" : "", "ok");
+    check("find nothing", find_bytes("aab", 3, "", 0, 0) == -1 ? "ok" : "", "ok");
+    check("confirm", config_set("CONFIRM", "maybe"), "expected on or off");
     {   /* the file shipped with the program must be valid */
         FILE *f = fopen("GuruCode.conf", "r");
         char line[256]; const char *e = f ? NULL : "missing";

@@ -14,6 +14,7 @@ struct config {
     long think_tokens, answer_tokens;
     char temperature[8];                    /* empty: not sent */
     int stats;
+    int confirm;                            /* ask before changing a file */
 };
 
 extern struct config config;

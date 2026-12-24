@@ -1,3 +1,4 @@
+#include <string.h>
 #include "text.h"
 
 static const struct { unsigned short code; const char *text; } replacements[] = {
@@ -13,11 +14,15 @@ static const struct { unsigned short code; const char *text; } replacements[] = 
     { 0x200B, "" }, { 0x200D, "" }, { 0xFE0F, "" }, { 0xFEFF, "" },
 };
 
-static const char *convert_char(unsigned long c)
+static const char *convert_char(unsigned long c, int keep)
 {
     static char one[2];
     unsigned i;
 
+    if (keep && c && c < 0x100) {
+        one[0] = c;
+        return one;
+    }
     if (c < 0x20 && c != '\n' && c != '\t') return "";
     if (c >= 0x7F && c < 0xA0) return "";   /* including 0x9B, which starts a console command */
     if (c < 0x100) {
@@ -29,19 +34,30 @@ static const char *convert_char(unsigned long c)
     return "?";
 }
 
-const char *utf8_to_latin1(struct utf8 *e, unsigned char o)
+static const char *convert(struct utf8 *e, unsigned char o, int keep)
 {
     if ((o & 0xC0) == 0x80) {
         if (!e->left) return "?";
         e->code = e->code << 6 | (o & 0x3F);
-        return --e->left ? "" : convert_char(e->code);
+        return --e->left ? "" : convert_char(e->code, keep);
     }
     e->left = 0;
-    if (o < 0x80) return convert_char(o);
+    if (o < 0x80) return convert_char(o, keep);
     if (o >= 0xF0) { e->code = o & 0x07; e->left = 3; }
     else if (o >= 0xE0) { e->code = o & 0x0F; e->left = 2; }
     else { e->code = o & 0x1F; e->left = 1; }
     return "";
+}
+
+const char *utf8_to_latin1(struct utf8 *e, unsigned char o) { return convert(e, o, 0); }
+const char *utf8_to_file(struct utf8 *e, unsigned char o) { return convert(e, o, 1); }
+
+long find_bytes(const char *in, long in_len, const char *what, long len, long start)
+{
+    if (len <= 0) return -1;
+    for (; start + len <= in_len; start++)
+        if (in[start] == *what && !memcmp(in + start, what, len)) return start;
+    return -1;
 }
 
 void latin1_to_utf8(const char *p, char *s)

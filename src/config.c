@@ -4,7 +4,7 @@
 #include "config.h"
 
 struct config config = {
-    "127.0.0.1", "/v1", 8081, "", 0, THINK_MEDIUM, 2048, 4096, "", 0
+    "127.0.0.1", "/v1", 8081, "", 0, THINK_MEDIUM, 2048, 4096, "", 0, 1
 };
 
 static const char *const levels[] = { "off", "low", "medium", "high" };
@@ -32,6 +32,13 @@ static const char *set_number(long *to, const char *value, long min)
     if (!*value || *p || p - value > 7) return "expected a number";
     if (atol(value) < min) return "number too small";
     *to = atol(value);
+    return NULL;
+}
+
+static const char *set_switch(int *to, const char *value)
+{
+    if (!same_word(value, "on") && !same_word(value, "off")) return "expected on or off";
+    *to = same_word(value, "on");
     return NULL;
 }
 
@@ -104,11 +111,8 @@ const char *config_set(const char *name, const char *value)
     if (same_word(name, "THINKTOKENS")) return set_number(&config.think_tokens, value, 64);
     if (same_word(name, "ANSWERTOKENS")) return set_number(&config.answer_tokens, value, 64);
     if (same_word(name, "TEMPERATURE")) return set_temperature(value);
-    if (same_word(name, "STATS")) {
-        if (!same_word(value, "on") && !same_word(value, "off")) return "expected on or off";
-        config.stats = same_word(value, "on");
-        return NULL;
-    }
+    if (same_word(name, "STATS")) return set_switch(&config.stats, value);
+    if (same_word(name, "CONFIRM")) return set_switch(&config.confirm, value);
     return "unknown setting";
 }
 
