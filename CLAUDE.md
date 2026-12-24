@@ -5,10 +5,9 @@ relie un modèle de langage à quelques outils (lire, écrire, modifier un
 fichier, lancer une commande). Le nom vient de la Guru Meditation. Volonté de
 l'utilisateur : rester simple, à l'opposé d'Amicode, jugé trop complexe.
 
-Projet créé le 24/12/2026. État (version 0.6, même jour) : conversation suivie
-avec oubli par blocs, boucle d'agent, réglages, outils `read`, `write` et
-`edit` avec confirmation. Reste `run`, avec l'aide-mémoire AmigaDOS. Le `CLAUDE.md` du dossier
-parent décrit la machine cible (THEA1200, AmigaOS 3.2.3, RTG, 156 Mo) et les
+Projet créé le 24/12/2026. État (version 0.7, même jour) : conversation suivie
+avec oubli par blocs, boucle d'agent, réglages, et les quatre outils `read`,
+`write`, `edit` et `run`, avec confirmation. Le `CLAUDE.md` du dossier parent décrit la machine cible (THEA1200, AmigaOS 3.2.3, RTG, 156 Mo) et les
 moyens de test ; il est chargé automatiquement.
 
 ## Cible
@@ -74,8 +73,7 @@ moyens de test ; il est chargé automatiquement.
   `/help`), options et textes à l'écran en anglais, comme Pi, OpenCode ou
   Claude Code ; textes destinés au modèle en anglais aussi, avec la consigne de
   répondre dans la langue de l'utilisateur. Code entièrement en anglais (noms et
-  commentaires) ; `CLAUDE.md` et messages git en français. Reste en français :
-  `tests/model_tools.py`, à reprendre avec l'outil `run`.
+  commentaires) ; `CLAUDE.md` et messages git en français.
 - Pour essayer sans clavier : `GuruCode <questions.txt`, et `CONTEXT n` pour
   provoquer l'oubli avec un petit contexte.
 
@@ -95,7 +93,31 @@ moyens de test ; il est chargé automatiquement.
   voisines (3 réussites sur 6) ; avec `old_text` / `new_text` et la précision
   « Never repeat here the lines before or after », 6 sur 6 (24/12/2026).
 - Risque connu : le modèle peut employer `write` sur un fichier existant et en
-  perdre une partie.
+  perdre une partie. Avant la question, `write` montre donc les lignes qui
+  disparaissent et celles qui arrivent, sans celles qui restent au début et à la
+  fin. Avec « Always », cet aperçu reste affiché mais n'arrête rien.
+
+## Commandes AmigaDOS (`run`)
+
+- « Always » distinct de celui des fichiers (`CONFIRMRUN`) ; `/confirm on|off`
+  règle les deux.
+- La commande part dans un Shell à part (`SystemTagList`, `SYS_Asynch`), entrée
+  sur `NIL:`, sortie dans `T:GuruCode.out<n>`. Fin détectée quand ce fichier
+  peut être ouvert. Un premier Ctrl-C est transmis à la commande, un second
+  cesse de l'attendre (ce second cas n'a pas été essayé).
+- Le code de retour vient d'une ligne `Echo` ajoutée après la commande ;
+  `FailAt` est nécessaire avant, sinon le Shell s'arrête dès le code 10.
+- Un programme qui reste ouvert doit être lancé par `Run >NIL: <NIL:`, sinon
+  GuruCode l'attend (indiqué au modèle, pas essayé).
+- `Cd` ne vaut que pour la commande en cours : chaque commande a son Shell.
+- Aide-mémoire du modèle dans `system_prompt` : pas de « : » après une commande,
+  gemma le recopiait (`Dir GuruCode ALL:`).
+- Fichier introuvable : l'indication « List and the drawer » est dans le résultat
+  de `read`. Placée dans les consignes, elle ne suffisait pas sans réflexion.
+- `tests/model_tools.py` lit consignes et outils dans le code C. Le 24/12/2026,
+  gemma 4 12B sans réflexion : 11 sur 11 en 20 s. Ne pas envoyer
+  `reasoning_budget_message` quand la réflexion est coupée : `edit` échouait à
+  chaque fois.
 
 ## Réglages
 
@@ -194,6 +216,8 @@ vérifier au fur et à mesure.
 Mesures sous WinUAE le 24/12/2026 (option `MESURE`, devenue `STATS`), première étape :
 exécutable 13 Ko, 17 à 18 Ko pris pendant l'exécution, pile 32 Ko en plus ;
 mémoire libre identique avant et après (`Avail TOTAL`).
+Version 0.7 : exécutable 38 Ko, 20 Ko pris au plus en lisant la sortie de
+`List C:` ; mémoire libre identique avant et après.
 Version 0.3 : exécutable 22 Ko ; 24 Ko pris au plus pour l'historique et les
 tampons en lisant un fichier de 13 Ko en trois fois (contexte de 6 000).
 

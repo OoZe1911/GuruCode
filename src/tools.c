@@ -2,6 +2,7 @@
 #include <string.h>
 #include <dos/dos.h>
 #include <dos/dosextens.h>
+#include <dos/dostags.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include "config.h"
@@ -28,11 +29,16 @@ const char tools_json[] =
     "\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"old_text\",\"new_text\"],\"properties\":{"
     "\"path\":{\"type\":\"string\",\"description\":\"AmigaDOS path\"},"
     "\"old_text\":{\"type\":\"string\",\"description\":\"Exact passage to replace, found only once in the file\"},"
-    "\"new_text\":{\"type\":\"string\",\"description\":\"Replaces old_text only. Never repeat here the lines before or after old_text\"}}}}}]";
+    "\"new_text\":{\"type\":\"string\",\"description\":\"Replaces old_text only. Never repeat here the lines before or after old_text\"}}}}},"
+
+    "{\"type\":\"function\",\"function\":{\"name\":\"run\","
+    "\"description\":\"Runs an AmigaDOS command and returns its output. It cannot ask the user anything.\","
+    "\"parameters\":{\"type\":\"object\",\"required\":[\"command\"],\"properties\":{"
+    "\"command\":{\"type\":\"string\",\"description\":\"AmigaDOS command line\"}}}}}]";
 const ULONG tools_json_size = sizeof tools_json;
 
-static const char *const names[] = { "read", "write", "edit" };
-enum { TOOL_READ, TOOL_WRITE, TOOL_EDIT, TOOL_COUNT };
+static const char *const names[] = { "read", "write", "edit", "run" };
+enum { TOOL_READ, TOOL_WRITE, TOOL_EDIT, TOOL_RUN, TOOL_COUNT };
 
 BOOL tool_refused;
 static ULONG limit = 12000;               /* bytes returned by a tool */
@@ -133,7 +139,30 @@ static LONG examine(const char *path)
     return code;
 }
 
+/* Loads a whole file of `size` bytes, to be freed by the caller. NULL if it
+   fails, with an AmigaDOS error in `*code`. */
+static char *load_file(const char *path, LONG size, LONG *code)
+{
+    char *data = mem_alloc(size);
+    BPTR f;
+
+    *code = ERROR_NO_FREE_STORE;
+    if (!data) return NULL;
+    if (!(f = Open((STRPTR)path, MODE_OLDFILE))) *code = IoErr();
+    else {
+        *code = Read(f, data, size) == size ? 0 : IoErr() ? IoErr() : ERROR_SEEK_ERROR;
+        Close(f);
+    }
+    if (!*code) return data;
+    mem_free(data, size);
+    return NULL;
+}
+
 /* --- Read --- */
+
+/* Without it, the model gives up at once on a misspelt name. */
+static const char not_found_hint[] =
+    "The name may be misspelt. Call run now with List and the drawer, to find the right one.";
 
 static BOOL read_file(char *path, LONG first_line, struct buffer *r)
 {
@@ -142,7 +171,11 @@ static BOOL read_file(char *path, LONG first_line, struct buffer *r)
     ULONG line_end = 0;                     /* end of the last whole line */
     BOOL ok = TRUE;
 
-    if (code) return dos_error(r, code);
+    if (code) {
+        ok = dos_error(r, code);
+        if (ok && code == ERROR_OBJECT_NOT_FOUND) ok = buffer_add_text(r, "\n") && buffer_add_text(r, not_found_hint);
+        return ok;
+    }
     if (fib.fib_DirEntryType > 0)
         return tool_error(r, "this is a drawer, not a file");
     if (!(f = Open((STRPTR)path, MODE_OLDFILE))) return dos_error(r, IoErr());
@@ -185,61 +218,76 @@ static BOOL read_file(char *path, LONG first_line, struct buffer *r)
 
 #define PREVIEW_LINES 16
 
-/* Shows UTF-8 text with a sign before each line. Returns the lines left out. */
-static LONG show_lines(const char *sign, const char *p, LONG max)
+/* Shows ISO 8859-1 text, exactly what the file holds or will hold, with a sign
+   before each line. Returns the number of lines left out. */
+static LONG show_lines(const char *sign, const char *p, LONG len, LONG max)
 {
+    const char *end = p + len;
+    BPTR out = Output();
     LONG n = 0;
 
-    while (*p) {
-        if (n++ < max) print(sign);
-        do {
-            char one[2] = { *p, 0 };
-            if (n <= max) print(one);
-        } while (*p++ != '\n' && *p);
+    while (p < end) {
+        BOOL shown = n++ < max;
+        unsigned char c = 0;
+
+        if (shown) print(sign);
+        while (p < end && (c = *p++) != '\n')
+            if (shown && (c >= 0xA0 || (c >= 0x20 && c < 0x7F) || c == '\t')) FPutC(out, c);
+        if (shown) FPutC(out, '\n');
     }
-    if (n && p[-1] != '\n' && n <= max) print("\n");
     if (n <= max) return 0;
     Printf("  ... %ld more lines\n", n - max);
     return n - max;
 }
 
-/* Shows the change and asks. `old` may be NULL. TRUE to go on. */
-static BOOL confirm(const char *old, const char *new)
+/* Asks the user. `flag` is the setting that "Always" turns off, `what` its
+   name on screen. Returns the letter typed: y, n, or v if `view`. */
+static char ask_user(int *flag, const char *what, BOOL view)
 {
-    LONG hidden = 0;
     char line[80];
 
-    if (old) hidden = show_lines("- ", old, PREVIEW_LINES);
-    hidden += show_lines("+ ", new, PREVIEW_LINES);
-    if (!config.confirm) return TRUE;
+    if (!*flag) return 'y';
     for (;;) {
-        print(hidden ? "Yes / No / Always / View all? " : "Yes / No / Always? ");
+        print(view ? "Yes / No / Always / View all? " : "Yes / No / Always? ");
         Flush(Output());
         if (!FGets(Input(), (STRPTR)line, sizeof line - 1)) {
             print("\n");
-            return FALSE;
+            return 'n';
         }
         if (!IsInteractive(Input())) Printf("%s", (LONG)line);
-        if (SetSignal(0, 0) & SIGBREAKF_CTRL_C) return FALSE;
+        if (SetSignal(0, 0) & SIGBREAKF_CTRL_C) return 'n';
         switch (*line | 0x20) {
-        case 'y': return TRUE;
-        case 'n': return FALSE;
+        case 'y': return 'y';
+        case 'n': return 'n';
+        case 'v': if (view) return 'v'; break;
         case 'a':
-            config.confirm = FALSE;
-            print("  No more questions in this session. /confirm on to change that.\n");
-            return TRUE;
-        case 'v':
-            if (old) show_lines("- ", old, 0x7FFFFFFF);
-            show_lines("+ ", new, 0x7FFFFFFF);
+            *flag = FALSE;
+            Printf("  No more questions about %s in this session. /confirm on to change that.\n",
+                   (LONG)what);
+            return 'y';
         }
     }
 }
 
+/* Shows the change, both sides in ISO 8859-1, and asks. TRUE to go on. */
+static BOOL confirm(const char *old, LONG old_len, const char *new, LONG new_len)
+{
+    LONG hidden = show_lines("- ", old, old_len, PREVIEW_LINES)
+                + show_lines("+ ", new, new_len, PREVIEW_LINES);
+    char c;
+
+    while ((c = ask_user(&config.confirm, "files", hidden != 0)) == 'v') {
+        show_lines("- ", old, old_len, 0x7FFFFFFF);
+        show_lines("+ ", new, new_len, 0x7FFFFFFF);
+    }
+    return c == 'y';
+}
+
 static BOOL refused(struct buffer *r)
 {
-    print("  Not changed. What should be done instead?\n");
+    print("  Not done. What should be done instead?\n");
     tool_refused = TRUE;
-    return buffer_add_text(r, "The user refused this change. Nothing was written.");
+    return buffer_add_text(r, "The user refused. Nothing was done.");
 }
 
 /* --- Write and edit --- */
@@ -315,18 +363,55 @@ static LONG save(const char *path, const struct piece *pieces, int count, BOOL e
     return code;
 }
 
+/* Shows only the lines that differ: those at the start and at the end that stay
+   the same are skipped. */
+static BOOL confirm_rewrite(const char *old, LONG old_len, const char *new, LONG new_len)
+{
+    LONG start = 0, i, same = 0;
+
+    /* A missing end of line at the very end must not hide equal lines. */
+    if (old_len && old[old_len - 1] == '\n') old_len--;
+    if (new_len && new[new_len - 1] == '\n') new_len--;
+    if (old_len == new_len && !memcmp(old, new, old_len))
+        print("  (only the end of the last line changes)\n");
+    for (i = 0; i < old_len && i < new_len && old[i] == new[i]; i++)
+        if (old[i] == '\n') { start = i + 1; same++; }
+    old += start; old_len -= start;
+    new += start; new_len -= start;
+    for (i = 1, start = 0; i <= old_len && i <= new_len && old[old_len - i] == new[new_len - i]; i++)
+        /* `i` bytes are the same: cut here if a line starts there in both. */
+        if ((i == old_len || old[old_len - i - 1] == '\n')
+            && (i == new_len || new[new_len - i - 1] == '\n')) start = i;
+    if (start) same++;                      /* the last one has no end here */
+    for (i = 1; i <= start; i++) if (old[old_len - i] == '\n') same++;
+    if (same) Printf("  (%ld lines stay the same)\n", same);
+    return confirm(old, old_len - start, new, new_len - start);
+}
+
 static BOOL write_file(const char *path, char *content, struct buffer *r)
 {
     struct piece piece;
-    BOOL exists, ok = TRUE;
-    LONG code;
+    BOOL exists, ok = TRUE, agreed;
+    LONG code, size;
+    char *old;
 
     if (!can_save(path, &exists, r, &ok)) return ok;
-    if (exists) Printf(" (replaces %ld bytes)\n", fib.fib_Size);
-    else print(" (new file)\n");
-    if (!confirm(NULL, content)) return refused(r);
     piece.p = to_latin1(content);
     piece.n = strlen(content);
+    if (exists && (size = fib.fib_Size)) {
+        if (!(old = load_file(path, size, &code))) return dos_error(r, code);
+        Printf(" (replaces %ld bytes)\n", size);
+        if (size == piece.n && !memcmp(old, piece.p, size)) {
+            mem_free(old, size);
+            return done(r, "the file already has this content");
+        }
+        agreed = confirm_rewrite(old, size, piece.p, piece.n);
+        mem_free(old, size);
+    } else {
+        print(exists ? " (empty until now)\n" : " (new file)\n");
+        agreed = confirm(NULL, 0, piece.p, piece.n);
+    }
+    if (!agreed) return refused(r);
     if ((code = save(path, &piece, 1, exists))) return dos_error(r, code);
     return done(r, "written");
 }
@@ -351,74 +436,177 @@ static BOOL show_result(const struct piece *p, struct buffer *r)
 static BOOL edit_file(const char *path, char *old, char *new, struct buffer *r)
 {
     struct piece pieces[3];
-    BOOL exists, ok = TRUE, agreed;
-    LONG code, size, at, old_len;
+    BOOL exists, ok = TRUE;
+    LONG code, size, at, old_len, new_len;
     char *data;
-    BPTR f;
 
     if (!can_save(path, &exists, r, &ok)) return ok;
     if (!exists) return dos_error(r, ERROR_OBJECT_NOT_FOUND);
-    if (!*old) return tool_error(r, "old_text is empty");
+    old_len = strlen(to_latin1(old));
+    new_len = strlen(to_latin1(new));
+    if (!old_len) return tool_error(r, "old_text is empty");
     if (!strcmp(old, new)) return tool_error(r, "old_text and new_text are the same");
     if (!(size = fib.fib_Size)) return tool_error(r, "the file is empty, use write");
-    if (!(data = mem_alloc(size))) return tool_error(r, "not enough memory for this file");
-    if (!(f = Open((STRPTR)path, MODE_OLDFILE))) code = IoErr();
-    else {
-        code = Read(f, data, size) == size ? 0 : IoErr() ? IoErr() : ERROR_SEEK_ERROR;
-        Close(f);
-    }
-    if (code) {
-        ok = dos_error(r, code);
-        goto end;
-    }
+    if (!(data = load_file(path, size, &code))) return dos_error(r, code);
 
-    /* Shown as the model wrote them, searched as the file holds them. The
-       search comes first, so `old` is converted in a copy. */
-    old_len = strlen(old);
-    {
-        char *raw = mem_alloc(old_len + 1);
-
-        if (!raw) {
-            ok = tool_error(r, "not enough memory for this file");
-            goto end;
-        }
-        strcpy(raw, old);
-        to_latin1(raw);
-        code = strlen(raw);
-        at = find_bytes(data, size, raw, code, 0);
-        exists = at >= 0 && find_bytes(data, size, raw, code, at + 1) >= 0;
-        mem_free(raw, old_len + 1);
-        old_len = code;
-    }
-    if (at < 0) {
+    at = find_bytes(data, size, old, old_len, 0);
+    if (at < 0)
         ok = tool_error(r, "old_text was not found. It must match the file exactly, spaces included. Read the file again");
-        goto end;
-    }
-    if (exists) {
+    else if (find_bytes(data, size, old, old_len, at + 1) >= 0)
         ok = tool_error(r, "old_text was found several times. Include more of the text around it");
-        goto end;
-    }
-    print("\n");
-    agreed = confirm(old, new);
-    if (!agreed) ok = refused(r);
     else {
-        pieces[0].p = data;
-        pieces[0].n = at;
-        pieces[1].p = to_latin1(new);
-        pieces[1].n = strlen(new);
-        pieces[2].p = data + at + old_len;
-        pieces[2].n = size - at - old_len;
-        code = save(path, pieces, 3, TRUE);
-        ok = code ? dos_error(r, code) : done(r, "changed") && show_result(pieces, r);
+        print("\n");
+        if (!confirm(old, old_len, new, new_len)) ok = refused(r);
+        else {
+            pieces[0].p = data;
+            pieces[0].n = at;
+            pieces[1].p = new;
+            pieces[1].n = new_len;
+            pieces[2].p = data + at + old_len;
+            pieces[2].n = size - at - old_len;
+            code = save(path, pieces, 3, TRUE);
+            ok = code ? dos_error(r, code) : done(r, "changed") && show_result(pieces, r);
+        }
     }
-end:
     mem_free(data, size);
+    return ok;
+}
+
+/* --- Run --- */
+
+/* The command writes here. One file per GuruCode, by its Shell number. */
+#define OUTPUT_NAME "T:GuruCode.out"
+
+/* The Shell adds this line at the end, with the return code. */
+#define MARK "[GuruCode RC "
+
+/* Sends Ctrl-C to the Shell process that writes to `out`. */
+static void break_command(BPTR out)
+{
+    ULONG i;
+
+    Forbid();
+    for (i = 1; i <= MaxCli(); i++) {
+        struct Process *p = FindCliProc(i);
+        struct CommandLineInterface *cli = p ? BADDR(p->pr_CLI) : NULL;
+
+        if (cli && cli->cli_StandardOutput == out) Signal(&p->pr_Task, SIGBREAKF_CTRL_C);
+    }
+    Permit();
+}
+
+/* Waits until the command has closed its output, and opens it. A first Ctrl-C
+   is passed on to the command, a second one stops waiting. 0 if it fails. */
+static BPTR wait_output(const char *name, BPTR out, BOOL *stopped)
+{
+    BPTR f;
+
+    *stopped = FALSE;
+    while (!(f = Open((STRPTR)name, MODE_OLDFILE)) && IoErr() == ERROR_OBJECT_IN_USE) {
+        if (SetSignal(0, SIGBREAKF_CTRL_C) & SIGBREAKF_CTRL_C) {
+            if (*stopped) return 0;
+            *stopped = TRUE;
+            break_command(out);
+        }
+        Delay(2);
+    }
+    return f;
+}
+
+/* Reads the output from `f` into `r`, up to the limit, and shows it. */
+static BOOL read_output(BPTR f, struct buffer *r)
+{
+    char tail[65], *data, *mark = NULL, *p;
+    LONG size, n, i, code = -1;
+    BOOL ok = TRUE;
+
+    Seek(f, 0, OFFSET_END);
+    size = Seek(f, 0, OFFSET_BEGINNING);
+    n = size < 64 ? size : 64;
+    Seek(f, size - n, OFFSET_BEGINNING);
+    if ((n = Read(f, tail, n)) < 0) n = 0;
+    tail[n] = 0;
+    for (i = 0; (i = find_bytes(tail, n, MARK, sizeof MARK - 1, i)) >= 0; i++) mark = tail + i;
+    if (mark) {
+        code = atol(mark + sizeof MARK - 1);
+        size -= tail + n - mark;
+    }
+    n = size < (LONG)limit ? size : (LONG)limit;
+    if (n > 0) {
+        if (!(data = mem_alloc(n))) return FALSE;
+        Seek(f, 0, OFFSET_BEGINNING);
+        i = Read(f, data, n);
+        show_lines("  ", data, i > 0 ? i : 0, PREVIEW_LINES);
+        for (p = data; ok && i > 0; i--, p++) if (*p) ok = add_latin1(r, *p);
+        mem_free(data, n);
+        if (ok && r->n && r->t[r->n - 1] != '\n') ok = buffer_add(r, '\n');
+    } else ok = buffer_add_text(r, "[No output]\n");
+    if (ok && size > n) ok = buffer_add_text(r, "[Output cut here, it was too long]\n");
+    if (code > 0) Printf("  return code %ld\n", code);
+    return ok && buffer_add_text(r, "[Return code ")
+        && (code < 0 ? buffer_add_text(r, "unknown") : add_number(r, code))
+        && buffer_add_text(r, "]");
+}
+
+static BOOL run_command(char *command, struct buffer *r)
+{
+    /* Without FailAt, a serious error would stop the Shell before the mark. */
+    static const char start[] = "FailAt 2000000000\n";
+    static const char end[] = "\nEcho \"" MARK "$RC]\"\n";
+    LONG len = sizeof start + strlen(command) + sizeof end;
+    BPTR in, out, f;
+    char name[32], *line;
+    BOOL stopped, ok;
+    LONG code;
+    struct Process *me = (struct Process *)FindTask(NULL);
+    LONG number = me->pr_TaskNum;
+
+    if (ask_user(&config.confirm_run, "commands", FALSE) != 'y') return refused(r);
+
+    strcpy(name, OUTPUT_NAME);
+    line = name + strlen(name);
+    do *line++ = '0' + number % 10; while (number /= 10);
+    *line = 0;
+    if (!(line = mem_alloc(len))) return FALSE;
+    strcpy(line, start);
+    strcat(line, command);
+    strcat(line, end);
+    in = Open((STRPTR)"NIL:", MODE_OLDFILE);
+    out = Open((STRPTR)name, MODE_NEWFILE);
+    code = IoErr();
+    if (in && out) {
+        struct TagItem tags[] = {
+            { SYS_Input, in }, { SYS_Output, out }, { SYS_Asynch, TRUE },
+            { SYS_UserShell, TRUE }, { NP_WindowPtr, (ULONG)-1 },
+            { NP_StackSize, 32768 }, { TAG_DONE, 0 }
+        };
+        code = SystemTagList((STRPTR)line, tags) == -1 ? IoErr() : 0;
+    }
+    mem_free(line, len);
+    if (!in || !out || code) {              /* otherwise the Shell closes them */
+        if (in) Close(in);
+        if (out) Close(out);
+        return dos_error(r, code ? code : ERROR_NO_FREE_STORE);
+    }
+
+    f = wait_output(name, out, &stopped);
+    if (f) {
+        ok = read_output(f, r);
+        Close(f);
+        DeleteFile((STRPTR)name);
+        if (ok && stopped) ok = buffer_add_text(r, "\n[Interrupted by the user]");
+    } else if (stopped) {
+        print("  The command is still running.\n");
+        ok = buffer_add_text(r, "The user stopped waiting. The command is still running.");
+    } else ok = dos_error(r, IoErr());
+    /* Raise it again: the agent must stop too. */
+    if (stopped) SetSignal(SIGBREAKF_CTRL_C, SIGBREAKF_CTRL_C);
     return ok;
 }
 
 /* --- */
 
-static BOOL run(short tool, char *arguments, struct buffer *r)
+static BOOL dispatch(short tool, char *arguments, struct buffer *r)
 {
     /* Locate everything before decoding: json_string modifies the text. */
     char *path = json_member(arguments, "path");
@@ -426,15 +614,24 @@ static BOOL run(short tool, char *arguments, struct buffer *r)
     char *content = json_member(arguments, "content");
     char *old = json_member(arguments, "old_text");
     char *new = json_member(arguments, "new_text");
+    char *command = json_member(arguments, "command");
     LONG first_line = line ? atol(*line == '"' ? line + 1 : line) : 1;
 
     path = json_string(path);
     content = json_string(content);
     old = json_string(old);
     new = json_string(new);
+    command = json_string(command);
     print("* ");
     print(tool_name(tool));
     if (tool == UNKNOWN_TOOL) return tool_error(r, "this tool does not exist");
+    if (tool == TOOL_RUN) {
+        if (!command || !*command) return tool_error(r, "command is missing");
+        print(" ");
+        print(command);
+        print("\n");
+        return run_command(to_latin1(command), r);
+    }
     if (!path || !*path) return tool_error(r, "path is missing");
     print(" ");
     print(path);
@@ -456,7 +653,7 @@ BOOL tool_run(short tool, char *arguments, struct buffer *r)
     BOOL ok;
 
     me->pr_WindowPtr = (APTR)-1;
-    ok = run(tool, arguments, r);
+    ok = dispatch(tool, arguments, r);
     me->pr_WindowPtr = window;
     return ok;
 }

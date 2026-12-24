@@ -19,7 +19,7 @@
 long __stack = 32768;
 
 static const char version[] __attribute__((used)) =
-    "$VER: GuruCode 0.6 (24.12.2026)";
+    "$VER: GuruCode 0.7 (24.12.2026)";
 
 #define ARG_TEMPLATE "CONFIG/K,ENDPOINT/K,MODEL/K,CONTEXT/K,THINKING/K,STATS/S,PROMPT/F"
 #define CONFIG_FILE "PROGDIR:GuruCode.conf"
@@ -30,13 +30,30 @@ static const char system_prompt[] =
     "Always answer in the language the user writes in, with its accented letters "
     "(é, à, ü...). Be brief and use plain "
     "text, without Markdown or emoji. You have tools: use them to check rather "
-    "than guess. After an error, try another way before giving up.";
+    "than guess. After an error, try another way before giving up.\n"
+    "The run tool uses the AmigaDOS Shell, not Unix.\n"
+    "Paths: Volume:drawer/file (SYS:, RAM:, S:). No leading /; a single / is the "
+    "parent drawer. Quote names with spaces.\n"
+    "Pattern: #? instead of *. Options are keywords, without dashes.\n"
+    "Commands, one per line, with their use after the semicolon:\n"
+    "List drawer ; contents of a drawer\n"
+    "Dir drawer ALL ; contents, with the drawers inside\n"
+    "Info ; free disk space\n"
+    "Avail ; free memory\n"
+    "Copy from TO to ALL CLONE ; copy (ALL for a drawer and its contents)\n"
+    "Delete path ALL ; delete (ALL for a drawer and its contents)\n"
+    "Rename old TO new ; rename or move\n"
+    "MakeDir path ; create a drawer\n"
+    "Search path \"text\" ALL ; look for text in files\n"
+    "Version file ; version number\n"
+    "Status ; running Shell processes\n"
+    "Run >NIL: <NIL: program ; start a program that stays open";
 
 static const char help_text[] =
     "/new               start a new conversation\n"
     "/thinking [level]  show or set thinking: off, low, medium, high (or /effort)\n"
     "/model [name]      show or set the model name\n"
-    "/confirm [on|off]  show or set asking before a file is changed\n"
+    "/confirm [on|off]  show or set asking before files change and commands run\n"
     "/settings          show the current settings\n"
     "/help              show this list\n"
     "/quit              leave GuruCode (or Ctrl-\\)\n"
@@ -484,6 +501,12 @@ static void show_level(const char *title)
     print("\n");
 }
 
+static void show_confirm(const char *title)
+{
+    Printf("%sfiles %s, commands %s\n", (LONG)title, (LONG)(config.confirm ? "on" : "off"),
+           (LONG)(config.confirm_run ? "on" : "off"));
+}
+
 static void show_settings(void)
 {
     Printf("Endpoint     http://%s:%ld%s\n", (LONG)config.host, config.port, (LONG)config.path);
@@ -491,7 +514,7 @@ static void show_settings(void)
     Printf("Context      %ld tokens%s\n", context, (LONG)(config.context ? "" : " (auto)"));
     show_level("Thinking     ");
     Printf("Answers      up to %ld tokens\n", config.answer_tokens);
-    Printf("Confirm      %s\n", (LONG)(config.confirm ? "on" : "off"));
+    show_confirm("Confirm      ");
     Printf("Temperature  %s\n", (LONG)(*config.temperature ? config.temperature : "(chosen by the server)"));
 }
 
@@ -516,8 +539,9 @@ static void command(char *s)
         if (!error) Printf("Model: %s\n",
                            (LONG)(*config.model ? config.model : "(chosen by the server)"));
     } else if (same_word(s, "/confirm")) {
-        if (*value) error = config_set("CONFIRM", value);
-        if (!error) Printf("Confirm: %s\n", (LONG)(config.confirm ? "on" : "off"));
+        if (*value && !(error = config_set("CONFIRM", value)))
+            config.confirm_run = config.confirm;
+        if (!error) show_confirm("Confirm: ");
     } else if (same_word(s, "/settings")) show_settings();
     else {
         if (!same_word(s, "/help")) Printf("Unknown command: %s\n", (LONG)s);
@@ -532,7 +556,7 @@ static LONG chat_loop(void)
     BOOL interactive = IsInteractive(Input());
     LONG status = RETURN_OK;
 
-    Printf("GuruCode 0.6, %ld token context, thinking %s. Type /help for commands.\n",
+    Printf("GuruCode 0.7, %ld token context, thinking %s. Type /help for commands.\n",
            context, (LONG)config_thinking_name());
     for (;;) {
         char *s = input_line;

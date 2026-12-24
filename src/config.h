@@ -15,6 +15,7 @@ struct config {
     char temperature[8];                    /* empty: not sent */
     int stats;
     int confirm;                            /* ask before changing a file */
+    int confirm_run;                        /* ask before running a command */
 };
 
 extern struct config config;

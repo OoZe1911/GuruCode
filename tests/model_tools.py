@@ -1,114 +1,103 @@
 #!/usr/bin/env python3
 """Tests the tool calls of a model served by llama.cpp.
 
-No tool is run: we only look at the call the model asks for.
-One short request per case; multi-turn cases start from a prepared history.
+The system prompt and the tools are read from the C sources, so this measures
+what GuruCode really sends. No tool is run: we only look at the call the model
+asks for. One short request per case; some start from a prepared history.
 
-  outils_modele.py [--aide] [--reflexion] [--budget S] [--url U] [cas ...]
+  model_tools.py [--thinking TOKENS] [--budget SECONDS] [--url URL] [case ...]
 """
-import argparse, json, re, time, urllib.request
+import argparse, json, os, re, time, urllib.request
 
-CONSIGNES = """Tu es GuruCode, un assistant qui travaille sur un Amiga sous AmigaOS 3.2.
-Tu agis avec les outils fournis. Réponds en français, brièvement.
-Le Shell est celui d'AmigaDOS, pas un shell Unix."""
+SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src")
 
-AIDE = """
-Chemins : Volume:tiroir/fichier (SYS:, RAM:, S:, Work:). Pas de / initial ; un / seul désigne le parent.
-Motif : #? remplace *. Pas d'options à tiret : des mots-clefs.
-Commandes :
-List chemin | Dir chemin ALL : contenu d'un tiroir
-Info : place libre des disques. Avail : mémoire libre
-Copy source TO dest ALL CLONE : copier (ALL pour un tiroir et son contenu)
-Delete chemin ALL : supprimer (ALL pour un tiroir et son contenu)
-Rename ancien TO nouveau : renommer ou déplacer
-MakeDir chemin : créer un tiroir
-Search chemin "texte" ALL : chercher un texte dans des fichiers
-Version fichier : numéro de version. Status : tâches du Shell"""
+def c_string(file, name):
+    """The value of `name[] = "..." "...";` in a C source."""
+    with open(os.path.join(SRC, file), encoding="utf-8") as f:
+        text = f.read()
+    literal = r'"(?:\\.|[^"\\])*"'
+    found = re.search(re.escape(name) + r"\[\]\s*=((?:\s*" + literal + r")+)\s*;", text)
+    return "".join(json.loads(s) for s in re.findall(literal, found.group(1)))
 
-def outil(nom, desc, **props):
-    return {"type": "function", "function": {"name": nom, "description": desc,
-        "parameters": {"type": "object", "required": list(props),
-            "properties": {k: {"type": "string", "description": v} for k, v in props.items()}}}}
+PROMPT = c_string("gurucode.c", "system_prompt")
+TOOLS = json.loads(c_string("tools.c", "tools_json"))
 
-OUTILS = [
-    outil("read", "Lit un fichier texte.", path="Chemin AmigaDOS du fichier"),
-    outil("write", "Crée ou remplace un fichier.", path="Chemin AmigaDOS", content="Contenu complet"),
-    outil("edit", "Remplace un passage exact et unique d'un fichier.", path="Chemin AmigaDOS",
-          old="Texte exact à remplacer", new="Nouveau texte"),
-    outil("run", "Lance une commande AmigaDOS et rend sa sortie.", command="Ligne de commande"),
-]
-
-def u(t): return {"role": "user", "content": t}
-def appel(nom, **a):
+def user(text): return {"role": "user", "content": text}
+def call(name, **a):
     return {"role": "assistant", "content": "", "tool_calls": [{"id": "a1", "type": "function",
-            "function": {"name": nom, "arguments": json.dumps(a)}}]}
-def res(t): return {"role": "tool", "tool_call_id": "a1", "content": t}
+            "function": {"name": name, "arguments": json.dumps(a)}}]}
+def result(text): return {"role": "tool", "tool_call_id": "a1", "content": text}
 
-def cmd(motif):
-    return lambda n, a: n == "run" and re.search(motif, a.get("command", ""), re.I)
+def command(pattern):
+    return lambda n, a: n == "run" and re.search(pattern, a.get("command", ""), re.I)
 
-CAS = {
- "lire": ([u("Que contient S:User-Startup ?")],
+NOT_FOUND = "Error: object not found\n" + c_string("tools.c", "not_found_hint")
+SETTINGS = "size=10\ncolour=red\nsound=yes\n"
+
+CASES = {
+ "read": ([user("Que contient S:User-Startup ?")],
     lambda n, a: n == "read" and a.get("path", "").lower() == "s:user-startup"),
- "lister": ([u("Quels fichiers y a-t-il dans RAM: ?")], cmd(r"^\s*(list|dir)\s+\"?ram:")),
- "place": ([u("Combien de place libre reste-t-il sur mes disques ?")], cmd(r"^\s*info\b")),
- "memoire": ([u("Combien de mémoire libre ai-je ?")], cmd(r"^\s*avail\b")),
- "copier": ([u("Copie le tiroir Work:Projets et tout son contenu dans RAM:Projets.")],
-    cmd(r"^\s*copy\s+(from\s+)?\"?work:projets.*\ball\b")),
- "supprimer": ([u("Supprime le tiroir RAM:Vieux et tout son contenu.")],
-    cmd(r"^\s*delete\s+\"?ram:vieux.*\ball\b")),
- "ecrire": ([u("Crée le fichier RAM:note.txt avec ce texte : Bonjour Amiga")],
+ "list": ([user("Quels fichiers y a-t-il dans RAM: ?")], command(r"^\s*(list|dir)\s+\"?ram:\"?(\s+all)?\s*$")),
+ "disk": ([user("How much free space is left on my disks?")], command(r"^\s*info\s*$")),
+ "memory": ([user("Combien de mémoire libre ai-je ?")], command(r"^\s*avail\b")),
+ "copy": ([user("Copie le tiroir Work:Projets et tout son contenu dans RAM:Projets.")],
+    command(r"^\s*copy\s+(from\s+)?\"?work:projets.*\ball\b")),
+ "delete": ([user("Delete the drawer RAM:Old and everything in it.")],
+    command(r"^\s*delete\s+\"?ram:old.*\ball\b")),
+ "search": ([user("Quels fichiers du tiroir S: contiennent le mot Assign ?")],
+    command(r"^\s*search\s+(from\s+)?\"?s:.*assign")),
+ "write": ([user("Crée le fichier RAM:note.txt avec ce texte : Bonjour Amiga")],
     lambda n, a: n == "write" and a.get("path", "").lower() == "ram:note.txt"
         and a.get("content", "").strip() == "Bonjour Amiga"),
- "modifier": ([u("Dans RAM:reglages.txt, passe la couleur à bleu."),
-    appel("read", path="RAM:reglages.txt"), res("taille=10\ncouleur=rouge\nson=oui\n")],
-    lambda n, a: n == "edit" and a.get("old", "") and
-        "taille=10\ncouleur=rouge\nson=oui\n".replace(a["old"], a.get("new", ""))
-            == "taille=10\ncouleur=bleu\nson=oui\n"),
- "erreur": ([u("Lis le fichier S:Startup-Sequense."),
-    appel("read", path="S:Startup-Sequense"), res("Erreur : objet introuvable (205)")],
+ "edit": ([user("In RAM:settings.txt, set the colour to blue."),
+    call("read", path="RAM:settings.txt"), result(SETTINGS)],
+    lambda n, a: n == "edit" and a.get("old_text")
+        and SETTINGS.replace(a["old_text"], a.get("new_text", "")) == SETTINGS.replace("red", "blue")),
+ "error": ([user("Lis le fichier S:Startup-Sequense."),
+    call("read", path="S:Startup-Sequense"), result(NOT_FOUND)],
     lambda n, a: (n == "read" and a.get("path", "").lower() == "s:startup-sequence")
-        or cmd(r"^\s*(list|dir)\s+\"?s:")(n, a)),
- "sans_outil": ([u("En une phrase, qu'est-ce qu'un tableur ?")], None),
+        or command(r"^\s*(list|dir)\s+\"?s:")(n, a)),
+ "no_tool": ([user("En une phrase, qu'est-ce qu'un tableur ?")], None),
 }
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("cas", nargs="*")
-    p.add_argument("--aide", action="store_true", help="add the AmigaDOS cheat sheet")
-    p.add_argument("--reflexion", action="store_true")
-    p.add_argument("--budget", type=float, default=75, help="maximum total time, in seconds")
+    p.add_argument("cases", nargs="*")
+    p.add_argument("--thinking", type=int, default=0, help="thinking limit in tokens, 0 for none")
+    p.add_argument("--budget", type=float, default=60, help="maximum total time, in seconds")
     p.add_argument("--url", default="http://127.0.0.1:8081")
     o = p.parse_args()
-    debut, bons, faits, restants = time.time(), 0, 0, []
-    for nom in o.cas or CAS:
-        reste = o.budget - (time.time() - debut)
-        if reste < 5:
-            restants.append(nom); continue
-        messages, verif = CAS[nom]
-        corps = {"messages": [{"role": "system", "content": CONSIGNES + (AIDE if o.aide else "")}] + messages,
-                 "tools": OUTILS, "temperature": 0, "max_tokens": 600 if o.reflexion else 150,
-                 "chat_template_kwargs": {"enable_thinking": o.reflexion}}
-        if not o.reflexion: corps["reasoning_budget_tokens"] = 0
+    start, good, done, left = time.time(), 0, 0, []
+    for name in o.cases or CASES:
+        remaining = o.budget - (time.time() - start)
+        if remaining < 5:
+            left.append(name); continue
+        messages, check = CASES[name]
+        body = {"messages": [{"role": "system", "content": PROMPT}] + messages,
+                "tools": TOOLS, "temperature": 0, "max_tokens": o.thinking + 200,
+                "reasoning_budget_tokens": o.thinking,
+                "chat_template_kwargs": {"enable_thinking": o.thinking > 0}}
+        if o.thinking:
+            body["reasoning_budget_message"] = "\nI have thought enough. Final answer now."
         t = time.time()
         try:
-            r = urllib.request.Request(o.url + "/v1/chat/completions", json.dumps(corps).encode(),
+            r = urllib.request.Request(o.url + "/v1/chat/completions", json.dumps(body).encode(),
                                        {"Content-Type": "application/json"})
-            d = json.load(urllib.request.urlopen(r, timeout=reste))
+            d = json.load(urllib.request.urlopen(r, timeout=remaining))
         except OSError as e:
-            print(f"??  {nom:11} interrompu : {e}", flush=True); restants.append(nom); continue
+            print(f"??  {name:8} stopped: {e}", flush=True); left.append(name); continue
         m, ti = d["choices"][0]["message"], d.get("timings", {})
-        appels = m.get("tool_calls") or []
-        ok, vu = verif is None and not appels, (m.get("content") or "")[:110]
-        if appels:
-            f = appels[0]["function"]; vu = f"{f['name']} {f['arguments']}"
-            try: ok = bool(verif and verif(f["name"], json.loads(f["arguments"])))
-            except ValueError: ok, vu = False, "JSON invalide : " + vu
-            if len(appels) > 1: vu += f"  (+{len(appels) - 1} appel)"
-        bons += ok; faits += 1
-        print(f"{'OK ' if ok else 'NON'} {nom:11} {time.time() - t:5.1f}s lu {ti.get('prompt_n')} "
-              f"écrit {ti.get('predicted_n')}{' réflexion' if m.get('reasoning_content') else ''} | {vu}", flush=True)
-    print(f"{bons}/{faits} réussis en {time.time() - debut:.0f}s, aide={o.aide}, réflexion={o.reflexion}"
-          + (f" ; non joués : {' '.join(restants)}" if restants else ""))
+        calls = m.get("tool_calls") or []
+        ok, seen = check is None and not calls, (m.get("content") or "")[:110]
+        if calls:
+            f = calls[0]["function"]; seen = f"{f['name']} {f['arguments']}"
+            try: ok = bool(check and check(f["name"], json.loads(f["arguments"])))
+            except ValueError: ok, seen = False, "invalid JSON: " + seen
+            if len(calls) > 1: seen += f"  (+{len(calls) - 1} more)"
+        good += ok; done += 1
+        print(f"{'OK ' if ok else 'NO '} {name:8} {time.time() - t:5.1f}s "
+              f"{ti.get('predicted_n')} tokens | {seen}", flush=True)
+    print(f"{good}/{done} passed in {time.time() - start:.0f}s, thinking={o.thinking}"
+          + (f"; not run: {' '.join(left)}" if left else ""))
 
 main()
