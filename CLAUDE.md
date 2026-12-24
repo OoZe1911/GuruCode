@@ -237,6 +237,14 @@ tampons en lisant un fichier de 13 Ko en trois fois (contexte de 6 000).
   touche pas.
 - Prévoir un port ARexx dans la version MUI, pour les tests automatiques.
 
+## Suite prévue (idées de l'utilisateur, 24/12/2026)
+
+- Vérifier si `micropython` est dans le chemin des commandes et, si oui, le
+  signaler au modèle pour qu'il lance de petits scripts (l'utilisateur pense à
+  l'option `-I`). Il est présent dans `C:` sous WinUAE.
+- Installer un compilateur C sur l'Amiga (à choisir), pour que le modèle écrive
+  du C et le compile sur place.
+
 ## Tests
 
 - Écran de l'Amiga piloté depuis le Mac par VNC :
