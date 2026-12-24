@@ -1,6 +1,6 @@
-#include "texte.h"
+#include "text.h"
 
-static const struct { unsigned short code; const char *texte; } remplacements[] = {
+static const struct { unsigned short code; const char *text; } replacements[] = {
     { 0x0152, "OE" }, { 0x0153, "oe" }, { 0x0178, "Y" },
     { 0x2010, "-" }, { 0x2011, "-" }, { 0x2012, "-" }, { 0x2013, "-" },
     { 0x2014, "-" }, { 0x2018, "'" }, { 0x2019, "'" }, { 0x201A, "," },
@@ -13,38 +13,38 @@ static const struct { unsigned short code; const char *texte; } remplacements[] 
     { 0x200B, "" }, { 0x200D, "" }, { 0xFE0F, "" }, { 0xFEFF, "" },
 };
 
-static const char *caractere(unsigned long c)
+static const char *convert_char(unsigned long c)
 {
-    static char un[2];
+    static char one[2];
     unsigned i;
 
     if (c < 0x20 && c != '\n' && c != '\t') return "";
     if (c >= 0x7F && c < 0xA0) return "";   /* including 0x9B, which starts a console command */
     if (c < 0x100) {
-        un[0] = c;
-        return un;
+        one[0] = c;
+        return one;
     }
-    for (i = 0; i < sizeof remplacements / sizeof *remplacements; i++)
-        if (remplacements[i].code == c) return remplacements[i].texte;
+    for (i = 0; i < sizeof replacements / sizeof *replacements; i++)
+        if (replacements[i].code == c) return replacements[i].text;
     return "?";
 }
 
-const char *utf8_vers_latin1(struct utf8 *e, unsigned char o)
+const char *utf8_to_latin1(struct utf8 *e, unsigned char o)
 {
     if ((o & 0xC0) == 0x80) {
-        if (!e->reste) return "?";
+        if (!e->left) return "?";
         e->code = e->code << 6 | (o & 0x3F);
-        return --e->reste ? "" : caractere(e->code);
+        return --e->left ? "" : convert_char(e->code);
     }
-    e->reste = 0;
-    if (o < 0x80) return caractere(o);
-    if (o >= 0xF0) { e->code = o & 0x07; e->reste = 3; }
-    else if (o >= 0xE0) { e->code = o & 0x0F; e->reste = 2; }
-    else { e->code = o & 0x1F; e->reste = 1; }
+    e->left = 0;
+    if (o < 0x80) return convert_char(o);
+    if (o >= 0xF0) { e->code = o & 0x07; e->left = 3; }
+    else if (o >= 0xE0) { e->code = o & 0x0F; e->left = 2; }
+    else { e->code = o & 0x1F; e->left = 1; }
     return "";
 }
 
-void latin1_vers_utf8(const char *p, char *s)
+void latin1_to_utf8(const char *p, char *s)
 {
     unsigned char c;
 

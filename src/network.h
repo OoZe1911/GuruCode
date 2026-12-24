@@ -1,0 +1,29 @@
+/* One HTTP request at a time, through bsdsocket.library. */
+#ifndef NETWORK_H
+#define NETWORK_H
+
+#include <exec/types.h>
+
+/* Every function that fails leaves a UTF-8 message here. `interrupted` is true
+   if the cause is a Ctrl-C. */
+extern const char *network_error;
+extern BOOL interrupted;
+extern LONG recv_count;                       /* number of recv() calls */
+
+BOOL network_open(const char *host, LONG port);
+void network_close(void);                    /* safe if nothing is open */
+
+/* Sending: everything goes through a small buffer. Between count_begin and
+   count_end nothing is sent, only the size is measured. */
+void count_begin(void);
+LONG count_end(void);
+void put(const char *text);
+void put_number(LONG n);
+void put_json(const char *utf8);           /* contents of a JSON string */
+BOOL put_flush(void);                        /* flushes the buffer; FALSE on failure */
+
+LONG response_status(void);                  /* HTTP status, or -1 */
+/* Next byte of the body; -1 at the end or on failure (network_error). */
+LONG response_byte(void);
+
+#endif
