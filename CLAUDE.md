@@ -241,9 +241,17 @@ tampons en lisant un fichier de 13 Ko en trois fois (contexte de 6 000).
 
 - Vérifier si `micropython` est dans le chemin des commandes et, si oui, le
   signaler au modèle pour qu'il lance de petits scripts (l'utilisateur pense à
-  l'option `-I`). Il est présent dans `C:` sous WinUAE.
-- Installer un compilateur C sur l'Amiga (à choisir), pour que le modèle écrive
-  du C et le compile sur place.
+  l'option `-I`). Il est présent dans `C:` sous WinUAE. Lu dans le `main.c` du
+  portage : `-m` (tas en Ko), `-c "code"` ou un fichier ; pas de `-I` vu.
+- Installer un compilateur C sur l'Amiga (à choisir ; vbcc à étudier en premier,
+  rien n'est vérifié), pour que le modèle écrive du C et le compile sur place.
+- Proposé par Claude, sans réponse à ce jour : essai sur THEA1200, où GuruCode
+  n'a jamais tourné. Demander l'accord avant de déposer quoi que ce soit sur
+  `USB-Fab`.
+- Pas encore essayé : disque plein, touche Ctrl-C elle-même (seulement
+  `Break`), programme qui reste ouvert lancé par `run`.
+- Fichiers d'essai de Claude dans `HDWine/GuruCode/` (`*.txt`, `auto.conf`, qui
+  coupe la confirmation des commandes) : à retirer quand ils ne servent plus.
 
 ## Tests
 
