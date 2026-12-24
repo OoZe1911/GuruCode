@@ -1,0 +1,159 @@
+# GuruCode
+
+Harnais d'agent pour Amiga, dans l'esprit de Pi : une boucle minimale qui
+relie un modèle de langage à quelques outils (lire, écrire, modifier un
+fichier, lancer une commande). Le nom vient de la Guru Meditation. Volonté de
+l'utilisateur : rester simple, à l'opposé d'Amicode, jugé trop complexe.
+
+Projet créé le 24/12/2026. Rien n'est encore écrit. Le `CLAUDE.md` du dossier
+parent décrit la machine cible (THEA1200, AmigaOS 3.2.3, RTG, 156 Mo) et les
+moyens de test ; il est chargé automatiquement.
+
+## Cible
+
+- AmigaOS 3.2.3, 68020 au minimum, `bsdsocket.library` présente.
+- Machines d'essai : WinUAE pour Mac (configuration `A4000`) et THEA1200.
+- Première version en ligne de commande (Shell), interface MUI ensuite.
+
+## Modèle de langage
+
+- Modèles locaux servis par llama.cpp sur le Mac (`/Volumes/Gros disque/llama`,
+  ne rien y modifier). Premier modèle visé : gemma 4. Autres disponibles :
+  Qwen, LFM.
+- Le serveur de llama.cpp parle le protocole d'OpenAI en HTTP simple : ni
+  chiffrement ni clef d'accès pour la première version. AmiSSL ne servira que
+  pour viser plus tard un service distant.
+- Depuis WinUAE, le Mac se joint par `127.0.0.1` ; depuis THEA1200, par son
+  adresse sur le réseau local, et le serveur doit alors écouter sur le réseau.
+- Le serveur est lancé par l'utilisateur, à la demande de Claude, jamais par
+  Claude. Script : `/Volumes/Gros disque/llama/run_llama.sh` (lecture seule) ;
+  il écoute sur `0.0.0.0`, port 8081, une seule requête à la fois
+  (`--parallel 1`). Modèle, niveau de réflexion et taille du contexte sont
+  choisis au lancement (gemma : 16k par défaut).
+- À évaluer tôt : la fiabilité de chaque modèle pour les appels d'outils.
+- Vérifié le 24/12/2026 : `/props` donne la taille du contexte
+  (`default_generation_settings.n_ctx`) ; le serveur accepte l'envoi
+  fragmenté ; `chat_template_kwargs: {"enable_thinking": false}` et
+  `reasoning_budget_tokens: 0` dans la requête coupent la réflexion, même si
+  le serveur est lancé avec.
+- Essai `essais/outils_modele.py` (outils simulés, un passage par cas), gemma 4
+  12B, sans réflexion, le 24/12/2026 : 9 cas réussis sur 10 avec un aide-mémoire
+  AmigaDOS d'environ 165 tokens dans les consignes. Sans lui, 0 sur 5 pour les
+  commandes (`ls`, `free`, `fs_info`, `ALL` oublié) : il est indispensable.
+  Seul échec : après un fichier introuvable, le modèle s'arrête au lieu de
+  chercher le bon nom. Format des appels toujours valide.
+- Avec 33 couches seulement sur la carte graphique, lecture à environ
+  10 tokens/s : trop lent pour un agent.
+- Modèle entier sur la carte (99 couches, après redémarrage du Mac et avant
+  d'ouvrir WinUAE), mêmes 10 cas : sans réflexion 9 sur 10 en 18 s ; avec
+  réflexion « medium » 10 sur 10 en 62 s (110 à 290 tokens écrits par cas, le
+  fichier introuvable est alors traité par `List S:`). Reste à vérifier que
+  la vitesse tient avec WinUAE ouvert.
+
+## Compilation
+
+Chaîne déjà installée sur le Mac : `/opt/amiga/bin/m68k-amigaos-gcc`
+(GCC 6.5.0b de bebbo, construite en mars 2026), avec libnix, le NDK, les
+en-têtes AmiSSL et `bsdsocket`. Options éprouvées sur le portage MicroPython
+de l'utilisateur : `-noixemul -m68020 -O2 -fdata-sections -ffunction-sections`
+et `-Wl,--gc-sections` ; réseau par `-lsocket`. Le kit de développement MUI
+n'est pas dans `/opt/amiga` : à ajouter pour la phase interface.
+
+Référence à lire avant d'écrire du code réseau ou système :
+`/Users/fabrice/git-repository/micropython-amiga-port/ports/amiga/CLAUDE.md`.
+Leçons qui s'appliquent ici :
+
+- Conversion UTF-8 (modèle) vers ISO 8859-1 (Amiga) dans les deux sens, pour
+  l'affichage comme pour les noms de fichiers.
+- Pas de POSIX : ni `select`, ni signaux, ni fils d'exécution.
+- Ctrl-C réveille un appel réseau bloquant sans consommer le signal : le
+  traiter explicitement.
+- Sous WinUAE, `accept()` interrompu renvoie un faux descripteur.
+- AmiSSL : ouverture et fermeture à la main, sans `-lamisslauto` (plantage à
+  la sortie) ; fonctions de rappel marquées `saveds`.
+- Taille de pile à fixer (`long __stack`).
+
+## Langage : C (décidé le 24/12/2026)
+
+MicroPython a été écarté malgré ses modules tout prêts. Raisons données par
+l'utilisateur, d'après son expérience du portage : le tas est de taille fixe,
+réglé au lancement, et son insuffisance ne se voit qu'en cours d'exécution ;
+il a déjà provoqué des plantages et de la mémoire non rendue. Un harnais
+d'agent est le pire cas : historique qui grandit sans limite prévisible et
+très longues chaînes, donc fragmentation.
+
+En C : mémoire demandée au système selon le besoin, par les réserves
+d'AmigaOS (`CreatePool`, `AllocPooled`), libérées d'un seul appel à la
+sortie. Le portage MicroPython reste une source de solutions éprouvées
+(encodage, sockets, AmiSSL), pas le socle.
+
+## Budget mémoire
+
+Exigence de l'utilisateur : code compact et sobre. Les 156 Mo de sa machine
+viennent d'un réglage non standard ; THEA1200 d'origine plafonne à 40 Mo et
+la plupart des Amiga ont bien moins. GuruCode doit tenir largement sous
+40 Mo.
+
+Règles de conception qui en découlent :
+
+- Une seule copie de l'historique en mémoire. La requête JSON est émise vers
+  la connexion morceau par morceau, sans construire le bloc entier.
+- La réponse du modèle est lue et affichée au fil de l'eau, puis rangée une
+  fois dans l'historique.
+- Résultats d'outils plafonnés (fichier lu, sortie de commande) : tronquer et
+  le signaler au modèle plutôt que tout charger.
+- Limite d'historique réglable. Quand elle est atteinte (décidé le
+  24/12/2026) : oublier les échanges les plus anciens en le signalant à
+  l'écran, mais toujours conserver les consignes de départ et la première
+  demande ; seul ce qui se trouve entre elles et le présent est oublié.
+- Tout échec d'allocation est traité : message clair, pas de plantage.
+- Mesurer la mémoire réellement utilisée à chaque étape (`Avail` avant et
+  après) et noter les chiffres ici.
+
+Ordre de grandeur : un contexte de modèle bien rempli représente quelques
+centaines de Ko de texte. L'objectif réaliste est donc de quelques Mo, pas de
+dizaines.
+
+Cible (24/12/2026) : une machine à 8 Mo de Fast, par exemple un A1200 avec une
+carte accélératrice ordinaire. C'est une ambition, pas une promesse : à
+vérifier au fur et à mesure.
+
+## Points d'attention
+
+- Affichage de la réponse au fil de l'eau.
+- Outils décrits pour AmigaOS (volumes `SYS:`, `RAM:`, commandes AmigaDOS),
+  et ARexx pour piloter les autres applications.
+- Confirmation (décidé le 24/12/2026) : demandée par défaut avant toute
+  commande et toute écriture de fichier, avec un choix « oui pour toute la
+  session ». Pas de tri entre commandes sûres et destructrices, impossible à
+  faire de façon fiable. Ni corbeille ni droits d'accès sur cette machine.
+- Requête HTTP : calculer la taille par un premier passage sans rien stocker,
+  ou utiliser l'envoi fragmenté.
+- Caractères absents de l'ISO 8859-1 : règle de remplacement à définir. L'outil
+  de modification ne doit jamais altérer les parties du fichier qu'il ne
+  touche pas.
+- Prévoir un port ARexx dans la version MUI, pour les tests automatiques.
+
+## Tests
+
+- Écran de l'Amiga piloté depuis le Mac par VNC :
+  `../outils-dev/vnc/vnc.py` (voir le `CLAUDE.md` parent). Règle de
+  l'utilisateur : regarder l'écran après chaque action, jamais d'enchaînement
+  à l'aveugle, aucune pause ajoutée.
+- Mise en route du relais VNC :
+  1. Conditions : WinUAE lancé sur la configuration `A4000` (ScreenSharing
+     démarre seul depuis `WBStartup`) et partage d'écran de macOS coupé, car
+     il occupe le port 5900.
+  2. Vérifier si un relais tourne déjà :
+     `lsof -nP -iTCP:5999 -sTCP:LISTEN`. S'il répond, s'en servir tel quel.
+  3. Sinon le lancer en tâche de fond :
+     `/usr/bin/python3 -I "/Volumes/Gros disque/THEA1200/outils-dev/vnc/vnc.py" serveur`
+     Il affiche « relais prêt » quand la connexion à l'Amiga est établie.
+  4. Utilisation : `vnc.py stable /chemin/image.png`, `vnc.py clic X Y capture
+     /chemin/image.png`, etc. ; lire l'image produite pour voir l'écran.
+  5. Arrêt : `vnc.py arret`. N'arrêter que le relais lancé par la session.
+  Si WinUAE est redémarré, le relais rouvre la connexion à la commande
+  suivante.
+- Le disque `DH0:` de WinUAE est le dossier `/Volumes/Gros disque/Amiga/HDWine` :
+  y déposer un exécutable le rend visible aussitôt dans l'Amiga.
+- Sur THEA1200 : dépôt par SFTP sur la clef (voir le `CLAUDE.md` parent).
