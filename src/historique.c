@@ -2,7 +2,7 @@
 #include <string.h>
 #include "historique.h"
 
-/* Balises JSON et marques du modèle autour de chaque message. */
+/* JSON markup and model markers around each message. */
 #define ENVELOPPE 24
 #define TAILLE(m) (sizeof(struct message) + (m)->longueur)
 
@@ -29,7 +29,7 @@ static struct message *cree(enum role role, const char *texte)
     return m;
 }
 
-/* Détache et libère le message désigné par le lien `l`. */
+/* Unlinks and frees the message that link `l` points to. */
 static void retire(struct message **l)
 {
     struct message *m = *l;
@@ -68,15 +68,15 @@ void hist_retire_dernier(void)
 
 void hist_vide(void) { while (tete) retire(&tete); }
 
-/* Vrai si l'on peut couper entre `avant` et `m` sans séparer un appel de son
-   résultat. */
+/* True if we can cut between `avant` and `m` without separating a call from its
+   result. */
 static int coupure(const struct message *avant, const struct message *m)
 {
     return m->role == UTILISATEUR
         || (avant->role == RESULTAT && m->role != RESULTAT);
 }
 
-/* Retire ce qui suit `ancre`, au plus jusqu'à `fin`, et laisse la note. */
+/* Removes what follows `ancre`, up to `fin` at most, and leaves the note. */
 static int oublie_apres(struct message *ancre, const struct message *fin,
                         unsigned long cible)
 {
@@ -91,7 +91,7 @@ static int oublie_apres(struct message *ancre, const struct message *fin,
         retire(&ancre->suivant);
         touche = 1;
     }
-    /* La note garde l'alternance des rôles et prévient le modèle. */
+    /* The note keeps the roles alternating and tells the model. */
     if (touche && (m = cree(MODELE, note))) {
         m->suivant = ancre->suivant;
         ancre->suivant = m;

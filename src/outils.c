@@ -18,7 +18,7 @@ const ULONG outils_json_taille = sizeof outils_json;
 static const char *const noms[] = { "read" };
 enum { LIRE, NOMBRE };
 
-static ULONG plafond = 12000;               /* octets rendus par un outil */
+static ULONG plafond = 12000;               /* bytes returned by a tool */
 
 short outil_numero(const char *nom)
 {
@@ -33,7 +33,7 @@ const char *outil_nom(short i)
     return i >= 0 && i < NOMBRE ? noms[i] : "unknown";
 }
 
-/* Un quart du contexte, à raison de trois octets par token. */
+/* A quarter of the context, at three bytes per token. */
 void outils_plafond(LONG contexte)
 {
     plafond = contexte * 3 / 4;
@@ -41,9 +41,9 @@ void outils_plafond(LONG contexte)
     if (plafond > 32000) plafond = 32000;
 }
 
-/* --- Aides --- */
+/* --- Helpers --- */
 
-/* Sur place : la conversion n'allonge jamais le texte. */
+/* In place: the conversion never makes the text longer. */
 static char *vers_latin1(char *p)
 {
     struct utf8 e = { 0, 0 };
@@ -72,7 +72,7 @@ static BOOL ajoute_nombre(struct tampon *r, ULONG n)
     return tampon_texte(r, p);
 }
 
-/* Rend le message d'AmigaDOS au modèle et l'affiche. */
+/* Gives the AmigaDOS message to the model and displays it. */
 static BOOL erreur_dos(struct tampon *r, LONG code)
 {
     char t[82], *p = t;
@@ -93,14 +93,14 @@ static BOOL erreur(struct tampon *r, const char *message)
     return tampon_texte(r, "Error: ") && tampon_texte(r, message);
 }
 
-/* --- Lire --- */
+/* --- Read --- */
 
 static BOOL lit(char *chemin, LONG premiere, struct tampon *r)
 {
     static struct FileInfoBlock fib __attribute__((aligned(4)));
     BPTR f;
     LONG c = 0, ligne = 1, code;
-    ULONG fin_ligne = 0;                    /* fin de la dernière ligne entière */
+    ULONG fin_ligne = 0;                    /* end of the last whole line */
     BOOL ok = TRUE;
 
     if (!(f = Lock((STRPTR)chemin, ACCESS_READ))) return erreur_dos(r, IoErr());
@@ -127,7 +127,7 @@ static BOOL lit(char *chemin, LONG premiere, struct tampon *r)
         ok = ajoute_latin1(r, c);
         if (c == '\n') { ligne++; fin_ligne = r->n; }
     }
-    if (ok && c >= 0) c = FGetC(f);         /* reste-t-il quelque chose ? */
+    if (ok && c >= 0) c = FGetC(f);         /* is there anything left? */
     Close(f);
     if (!ok) return FALSE;
 
@@ -149,7 +149,7 @@ static BOOL lit(char *chemin, LONG premiere, struct tampon *r)
 
 BOOL outil_execute(short outil, char *arguments, struct tampon *r)
 {
-    /* Tout repérer avant de décoder : json_chaine modifie le texte. */
+    /* Locate everything before decoding: json_chaine modifies the text. */
     char *chemin = json_membre(arguments, "path");
     char *ligne = json_membre(arguments, "line");
     LONG premiere = ligne ? atol(*ligne == '"' ? ligne + 1 : ligne) : 1;

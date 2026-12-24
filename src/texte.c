@@ -19,7 +19,7 @@ static const char *caractere(unsigned long c)
     unsigned i;
 
     if (c < 0x20 && c != '\n' && c != '\t') return "";
-    if (c >= 0x7F && c < 0xA0) return "";   /* dont 0x9B, début de commande */
+    if (c >= 0x7F && c < 0xA0) return "";   /* including 0x9B, which starts a console command */
     if (c < 0x100) {
         un[0] = c;
         return un;

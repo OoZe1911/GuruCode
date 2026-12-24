@@ -1,34 +1,34 @@
-/* La conversation : une seule copie, en UTF-8. Sans dépendance à l'Amiga. */
+/* The conversation: a single copy, in UTF-8. No Amiga dependency. */
 #ifndef HISTORIQUE_H
 #define HISTORIQUE_H
 
-/* APPEL : outil demandé par le modèle, `texte` contient ses arguments (JSON).
-   RESULTAT : ce que l'outil a rendu, relié à l'appel par `numero`. */
+/* APPEL: a tool call from the model, `texte` holds its arguments (JSON).
+   RESULTAT: what the tool returned, linked to its call by `numero`. */
 enum role { UTILISATEUR, MODELE, APPEL, RESULTAT };
 
 struct message {
     struct message *suivant;
-    unsigned long longueur;                 /* du texte, sans le zéro final */
+    unsigned long longueur;                 /* of the text, without the final zero */
     short role, outil, numero;
     char texte[2];
 };
 
-/* Fournies par le programme (ou par l'essai). */
+/* Supplied by the program (or by the test). */
 void *memoire_prend(unsigned long n);
 void memoire_rend(void *p, unsigned long n);
 
 const struct message *hist_premier(void);
-unsigned long hist_octets(void);            /* taille approchée une fois envoyé */
+unsigned long hist_octets(void);            /* approximate size once sent */
 struct message *hist_dernier(void);
-/* NULL si mémoire insuffisante. */
+/* NULL if out of memory. */
 struct message *hist_ajoute(enum role role, const char *texte);
 void hist_retire_dernier(void);
 void hist_vide(void);
 
-/* Oublie d'un bloc le plus ancien, jusqu'à descendre sous `cible` octets si
-   possible : d'abord des échanges entiers, puis, s'il le faut, les premières
-   étapes du travail en cours. La première demande, la dernière et la dernière
-   étape restent toujours. Rend le nombre de messages oubliés. */
+/* Forgets the oldest part in one go, until the size drops below `cible` bytes
+   if possible: whole exchanges first, then, if needed, the first steps of the
+   work in progress. The first request, the last one and the last step always
+   stay. Returns the number of messages forgotten. */
 int hist_oublie(unsigned long cible);
 
 #endif

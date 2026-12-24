@@ -8,7 +8,7 @@ static char *blancs(char *p)
     return p;
 }
 
-/* p est sur le guillemet ouvrant ; rend la position après le fermant. */
+/* p is on the opening quote; returns the position after the closing one. */
 static char *apres_chaine(char *p)
 {
     for (p++; *p && *p != '"'; p++)
@@ -29,7 +29,7 @@ static char *apres_valeur(char *p)
         }
         if (*p == '{' || *p == '[') niveau++;
         else if (*p == '}' || *p == ']') {
-            if (!niveau) return p;          /* fin du contenant */
+            if (!niveau) return p;          /* end of the container */
             if (!--niveau) return p + 1;
         } else if (*p == ',' && !niveau) return p;
         p++;
@@ -75,7 +75,7 @@ char *json_element(char *p, int n)
     return *p ? p : NULL;
 }
 
-/* Quatre chiffres hexadécimaux, ou -1. */
+/* Four hexadecimal digits, or -1. */
 static long hexa4(const char *p)
 {
     long v = 0;

@@ -1,18 +1,18 @@
-/* Passage entre l'UTF-8 du modèle et l'ISO 8859-1 de l'Amiga. */
+/* Conversion between the model's UTF-8 and the Amiga's ISO 8859-1. */
 #ifndef TEXTE_H
 #define TEXTE_H
 
-/* Un caractère UTF-8 peut arriver coupé entre deux morceaux : l'état garde
-   le début. Mettre à zéro avant le premier appel. */
+/* A UTF-8 character may arrive split between two chunks: the state keeps its
+   beginning. Set to zero before the first call. */
 struct utf8 { unsigned long code; int reste; };
 
-/* Ajoute un octet UTF-8. Rend le texte ISO 8859-1 à afficher, "" si le
-   caractère est incomplet ou sans équivalent utile. Valable jusqu'à l'appel
-   suivant. Les codes de commande de la console sont neutralisés. Le texte
-   rendu n'est jamais plus long que le caractère UTF-8 d'origine. */
+/* Adds one UTF-8 byte. Returns the ISO 8859-1 text to display, "" if the
+   character is incomplete or has no useful equivalent. Valid until the next
+   call. Console control codes are neutralised. The returned text is never
+   longer than the original UTF-8 character. */
 const char *utf8_vers_latin1(struct utf8 *e, unsigned char o);
 
-/* Convertit vers l'UTF-8 ; `s` doit pouvoir contenir 2 * strlen(p) + 1. */
+/* Converts to UTF-8; `s` must have room for 2 * strlen(p) + 1. */
 void latin1_vers_utf8(const char *p, char *s);
 
 #endif

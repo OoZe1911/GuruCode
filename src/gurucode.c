@@ -1,5 +1,5 @@
-/* GuruCode, troisième étape : un agent qui sait lire des fichiers.
-   Tous les textes internes sont en UTF-8, convertis à l'affichage. */
+/* GuruCode, a small coding agent for AmigaOS.
+   All internal text is UTF-8, converted when displayed. */
 #include <stdlib.h>
 #include <string.h>
 #include <exec/types.h>
@@ -35,22 +35,22 @@ static const char aide[] =
     "/help  show this list\n"
     "Ctrl-C interrupts an answer.\n";
 
-/* --- Réglages --- */
+/* --- Settings --- */
 
 static const char *hote = "127.0.0.1";
 static LONG port = 8081;
-static LONG contexte;                       /* du modèle, en tokens */
+static LONG contexte;                       /* of the model, in tokens */
 static BOOL reflexion, mesure;
 
-static struct tampon recu, reponse;         /* ligne reçue ; texte du modèle */
+static struct tampon recu, reponse;         /* received line; text from the model */
 
-/* Outils demandés dans la réponse en cours. Ceux au-delà sont ignorés : le
-   modèle, ne voyant pas leur résultat, les redemandera. */
+/* Tools called in the current answer. Any beyond this are ignored: seeing no
+   result for them, the model will ask again. */
 #define APPELS_MAX 8
 static struct { struct tampon arguments; short outil; } appels[APPELS_MAX];
 static int appels_n;
 
-/* --- Affichage --- */
+/* --- Display --- */
 
 static void attente(BOOL debut)
 {
@@ -60,7 +60,7 @@ static void attente(BOOL debut)
     Flush(Output());
 }
 
-static LONG instant(void)                   /* en 1/50 s */
+static LONG instant(void)                   /* in 1/50 s */
 {
     struct DateStamp d;
 
@@ -68,16 +68,16 @@ static LONG instant(void)                   /* en 1/50 s */
     return d.ds_Minute * 3000 + d.ds_Tick;
 }
 
-/* --- Requête --- */
+/* --- Request --- */
 
-/* Un tour du modèle : son texte, s'il y en a, et les outils qu'il demande.
-   Rend le dernier message utilisé. */
+/* One turn of the model: its text, if any, and the tools it calls. Returns the
+   last message used. */
 static const struct message *emet_modele(const struct message *m)
 {
     const struct message *dernier = m;
 
     emet(",{\"role\":\"assistant\",\"content\":\"");
-    /* Plusieurs textes à la suite : une note d'oubli, puis la vraie réponse. */
+    /* Several texts in a row: a note about forgotten messages, then the answer. */
     for (; m && m->role == MODELE; dernier = m, m = m->suivant) {
         if (dernier != m) emet("\\n");
         emet_json(m->texte);
@@ -158,8 +158,8 @@ static BOOL envoie(void)
     return emet_fin();
 }
 
-/* Taille du contexte annoncée par le serveur, 0 si inconnue. La réponse fait
-   une vingtaine de Ko : on la parcourt sans la garder. */
+/* Context size announced by the server, 0 if unknown. The reply is about 20 KB:
+   we scan it without keeping it. */
 static LONG demande_contexte(void)
 {
     static const char cle[] = "\"n_ctx\":";
@@ -181,9 +181,9 @@ static LONG demande_contexte(void)
     return n;
 }
 
-/* --- Réponse --- */
+/* --- Answer --- */
 
-/* 1 : une ligne dans `recu` ; 0 : fin ; -1 : mémoire insuffisante. */
+/* 1: a line in `recu`; 0: end; -1: out of memory. */
 static int ligne_corps(void)
 {
     LONG c;
@@ -193,7 +193,7 @@ static int ligne_corps(void)
         if (c != '\r' && !tampon_ajoute(&recu, c)) return -1;
     if (recu.n) return 1;
     if (c < 0) return 0;
-    if (!tampon_ajoute(&recu, 0)) return -1;    /* ligne vide */
+    if (!tampon_ajoute(&recu, 0)) return -1;    /* empty line */
     return 1;
 }
 
@@ -210,10 +210,10 @@ static void erreur_serveur(char *json, LONG code)
 
 static LONG nombre(char *json) { return json ? atol(json) : 0; }
 
-static LONG tokens_demande, tokens_lus;     /* envoyés ; relus par le serveur */
+static LONG tokens_demande, tokens_lus;     /* sent; actually processed by the server */
 
-/* Morceaux d'appels d'outils. On part du dernier : décoder une chaîne rend
-   illisible ce qui la suit dans le tableau. */
+/* Fragments of tool calls. We start from the last one: decoding a string makes
+   whatever follows it in the array unreadable. */
 static BOOL recoit_appels(char *tableau)
 {
     int i = 0;
@@ -236,7 +236,8 @@ static BOOL recoit_appels(char *tableau)
     return TRUE;
 }
 
-/* Lit la réponse, l'affiche et la range dans `reponse` et `appels`. TRUE si complète. */
+/* Reads the answer, displays it and stores it in `reponse` and `appels`. TRUE
+   if complete. */
 static BOOL recoit(void)
 {
     enum { ATTENTE, REFLEXION, REPONSE } etat = ATTENTE;
@@ -262,7 +263,7 @@ static BOOL recoit(void)
             erreur_serveur(l, 0);
             return FALSE;
         }
-        /* Les nombres d'abord : json_chaine modifie la ligne. */
+        /* Numbers first: json_chaine modifies the line. */
         if ((t = json_membre(l, "usage")) && *t == '{')
             tokens_demande = nombre(json_membre(t, "prompt_tokens"));
         if ((t = json_membre(l, "timings")) && *t == '{')
@@ -301,14 +302,14 @@ static BOOL recoit(void)
 
 /* --- Conversation --- */
 
-/* Tokens pour 1000 octets : prudent au départ, puis mesuré à chaque réponse. */
+/* Tokens per 1000 bytes: cautious at first, then measured on every answer. */
 static ULONG densite = 350;
 
 #define FIXE (sizeof consignes + outils_json_taille)
 #define OCTETS_ENVOYES (hist_octets() + FIXE)
 
-/* Le serveur relit tout ce qui suit un oubli : on oublie donc rarement, mais
-   d'un coup, en passant des trois quarts du contexte à la moitié de cela. */
+/* The server processes again everything after a cut. So we forget rarely but in
+   bulk, going from three quarters of the context down to half of that. */
 static void fait_de_la_place(void)
 {
     ULONG plein = contexte * 3 / 4, cible;
@@ -324,7 +325,7 @@ static void fait_de_la_place(void)
     }
 }
 
-/* Envoie la conversation et reçoit un tour du modèle. TRUE si complet. */
+/* Sends the conversation and receives one turn of the model. TRUE if complete. */
 static BOOL tour(void)
 {
     LONG debut = instant();
@@ -349,8 +350,8 @@ static BOOL tour(void)
     return ok;
 }
 
-/* Range les appels, puis exécute chacun. Chaque appel doit avoir son résultat,
-   même après un Ctrl-C. FALSE s'il faut s'arrêter là. */
+/* Stores the calls, then runs each one. Every call must have its result, even
+   after a Ctrl-C. FALSE if we must stop here. */
 static BOOL travaille(void)
 {
     static struct tampon resultat;
@@ -363,7 +364,7 @@ static BOOL travaille(void)
     for (i = 0; i < appels_n; i++) {
         struct tampon *a = &appels[i].arguments;
 
-        /* Un argument mal formé ferait refuser toute la conversation. */
+        /* A malformed argument would get the whole conversation refused. */
         if (!json_complet(a->n ? a->t : "")) {
             a->n = 0;
             if (!tampon_texte(a, "{}")) return FALSE;
@@ -392,7 +393,7 @@ static BOOL travaille(void)
     return suite;
 
 plein:
-    /* Pas d'appel sans résultat : on retire tout ce tour. */
+    /* No call without a result: remove this whole turn. */
     while ((m = hist_dernier()) && (m->role == APPEL || m->role == RESULTAT)
            && m->numero >= premier)
         hist_retire_dernier();
@@ -400,14 +401,14 @@ plein:
     return FALSE;
 }
 
-/* Une demande en UTF-8, puis autant de tours que le modèle demande d'outils ;
-   rend un code de retour AmigaDOS. */
+/* One request in UTF-8, then as many turns as the model needs tools; returns an
+   AmigaDOS return code. */
 static LONG echange(const char *question)
 {
     struct message *m;
     BOOL ok;
 
-    SetSignal(0, SIGBREAKF_CTRL_C);         /* un Ctrl-C tapé avant ne compte pas */
+    SetSignal(0, SIGBREAKF_CTRL_C);         /* a Ctrl-C typed earlier does not count */
     interrompu = FALSE;
     if (!hist_ajoute(UTILISATEUR, question)) {
         affiche("Not enough memory for this request.\n");
@@ -415,19 +416,19 @@ static LONG echange(const char *question)
     }
     do {
         ok = tour();
-        /* Un texte interrompu reste utile, un appel d'outil non. */
+        /* An interrupted text is still useful, a tool call is not. */
         if (reponse.n && !hist_ajoute(MODELE, reponse.t)) {
             affiche("Not enough memory: this answer will not be remembered.\n");
             ok = FALSE;
         }
     } while (ok && appels_n && (ok = travaille()));
 
-    /* Une demande restée sans aucune suite n'est pas gardée. */
+    /* A request that got no answer at all is not kept. */
     if ((m = hist_dernier()) && m->role == UTILISATEUR) hist_retire_dernier();
     return ok ? RETURN_OK : interrompu ? RETURN_WARN : RETURN_FAIL;
 }
 
-/* Convertit la saisie et lance l'échange. */
+/* Converts the input and starts the exchange. */
 static LONG demande(const char *latin1)
 {
     ULONG n = 2 * strlen(latin1) + 1;
@@ -463,7 +464,7 @@ static LONG conversation(void)
         n = strlen(s);
         while (n && (s[n - 1] == '\n' || s[n - 1] == ' ')) s[--n] = 0;
         while (*s == ' ') s++;
-        if (!clavier) Printf("%s\n", (LONG)s);  /* questions lues dans un fichier */
+        if (!clavier) Printf("%s\n", (LONG)s);  /* questions read from a file */
         if (!*s) continue;
         if (*s != '/') retour = demande(s);
         else if (!strcmp(s, "/quit")) return retour;
@@ -500,7 +501,7 @@ int main(void)
             affiche(reseau_erreur);
             affiche("\n");
         } else {
-            if (!contexte) contexte = 8192;     /* serveur sans /props */
+            if (!contexte) contexte = 8192;     /* server without /props */
             if (a[A_CONTEXT] && *(LONG *)a[A_CONTEXT] > 0
                 && *(LONG *)a[A_CONTEXT] < contexte)
                 contexte = *(LONG *)a[A_CONTEXT];

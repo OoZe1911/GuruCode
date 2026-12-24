@@ -61,7 +61,7 @@ void affiche(const char *p)
     while (*p) FPuts(s, (STRPTR)utf8_vers_latin1(&etat, *p++));
 }
 
-/* Hors conversion, et jamais dans un fichier. */
+/* Not converted, and never written to a file. */
 void commande(const char *p)
 {
     if (console) FPuts(Output(), (STRPTR)p);

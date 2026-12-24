@@ -24,9 +24,9 @@ static BOOL compte_seul;
 static unsigned char entree[4096];
 static LONG entree_n, entree_i;
 static BOOL fragmente;
-static LONG reste;                          /* du fragment ou du corps ; -1 : inconnu */
+static LONG reste;                          /* of the chunk or of the body; -1: unknown */
 
-/* Un Ctrl-C réveille l'appel réseau sans consommer le signal. */
+/* A Ctrl-C wakes up the network call without consuming the signal. */
 static BOOL echec(const char *message)
 {
     if (SetSignal(0, SIGBREAKF_CTRL_C) & SIGBREAKF_CTRL_C) {
@@ -73,7 +73,7 @@ void reseau_ferme(void)
     SocketBase = NULL;
 }
 
-/* --- Émission --- */
+/* --- Sending --- */
 
 static void vide(void)
 {
@@ -126,7 +126,7 @@ void emet_json(const char *p)
 
 BOOL emet_fin(void) { vide(); return !reseau_erreur; }
 
-/* --- Réception --- */
+/* --- Receiving --- */
 
 static LONG octet(void)
 {
@@ -140,7 +140,7 @@ static LONG octet(void)
             entree_n = 0;
             return -1;
         }
-        /* Le signal peut arriver alors que des données sont prêtes. */
+        /* The signal may come while data is already available. */
         if (SetSignal(0, 0) & SIGBREAKF_CTRL_C) {
             echec(NULL);
             entree_n = 0;
@@ -150,7 +150,7 @@ static LONG octet(void)
     return entree[entree_i++];
 }
 
-/* Ligne sans sa fin, tronquée à `max` ; FALSE si la connexion est coupée. */
+/* Line without its ending, cut to `max`; FALSE if the connection is lost. */
 static BOOL ligne(char *s, LONG max)
 {
     LONG n = 0, c;
@@ -163,7 +163,7 @@ static BOOL ligne(char *s, LONG max)
     return TRUE;
 }
 
-/* Valeur de l'en-tête si `l` porte ce nom (donné en minuscules), ou NULL. */
+/* Value of the header if `l` has this name (given in lower case), or NULL. */
 static const char *entete(const char *l, const char *nom)
 {
     for (; *nom; l++, nom++)
@@ -205,7 +205,7 @@ LONG reponse_octet(void)
         char l[32];
 
         if (!ligne(l, sizeof l)) return -1;
-        if (!*l && !ligne(l, sizeof l)) return -1;  /* fin du fragment précédent */
+        if (!*l && !ligne(l, sizeof l)) return -1;  /* end of the previous chunk */
         reste = strtol(l, NULL, 16);
         if (reste <= 0) {
             fragmente = FALSE;

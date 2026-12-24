@@ -68,7 +68,8 @@ moyens de test ; il est chargé automatiquement.
 - Langue (décision de l'utilisateur, 24/12/2026) : commandes (`/new`, `/quit`,
   `/help`), options et textes à l'écran en anglais, comme Pi, OpenCode ou
   Claude Code ; textes destinés au modèle en anglais aussi, avec la consigne de
-  répondre dans la langue de l'utilisateur. Commentaires du code en français.
+  répondre dans la langue de l'utilisateur. Commentaires du code en anglais ; noms de
+  fonctions et de variables encore en français.
 - Pour essayer sans clavier : `GuruCode <questions.txt`, et `CONTEXT n` pour
   provoquer l'oubli avec un petit contexte.
 

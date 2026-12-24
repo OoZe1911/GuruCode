@@ -1,7 +1,7 @@
-# make : programme Amiga ; make essai : vérifications sur le Mac
+# make: Amiga program; make essai: checks on the Mac
 CC     = /opt/amiga/bin/m68k-amigaos-gcc
-# -fno-peephole2 est indispensable : sans lui, GCC 6.5.0b fusionne à tort les
-# mises à zéro voisines (clr.w puis clr.l) et laisse 2 octets non effacés.
+# -fno-peephole2 is required: without it, GCC 6.5.0b wrongly merges
+# neighbouring clears (clr.w then clr.l) and leaves 2 bytes uncleared.
 CFLAGS = -noixemul -m68020 -O2 -fno-peephole2 -Wall -Wextra -Wno-pointer-sign \
          -fdata-sections -ffunction-sections
 SOURCES = src/gurucode.c src/commun.c src/outils.c src/reseau.c src/json.c src/texte.c src/historique.c

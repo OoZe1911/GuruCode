@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Essai des appels d'outils d'un modèle servi par llama.cpp.
+"""Tests the tool calls of a model served by llama.cpp.
 
-Aucun outil n'est exécuté : on examine seulement l'appel demandé par le modèle.
-Une requête courte par cas ; les cas à plusieurs tours ont un début écrit d'avance.
+No tool is run: we only look at the call the model asks for.
+One short request per case; multi-turn cases start from a prepared history.
 
   outils_modele.py [--aide] [--reflexion] [--budget S] [--url U] [cas ...]
 """
@@ -75,9 +75,9 @@ CAS = {
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("cas", nargs="*")
-    p.add_argument("--aide", action="store_true", help="ajoute l'aide-mémoire AmigaDOS")
+    p.add_argument("--aide", action="store_true", help="add the AmigaDOS cheat sheet")
     p.add_argument("--reflexion", action="store_true")
-    p.add_argument("--budget", type=float, default=75, help="durée totale maximale, en secondes")
+    p.add_argument("--budget", type=float, default=75, help="maximum total time, in seconds")
     p.add_argument("--url", default="http://127.0.0.1:8081")
     o = p.parse_args()
     debut, bons, faits, restants = time.time(), 0, 0, []

@@ -1,4 +1,4 @@
-/* Les outils offerts au modèle. */
+/* The tools offered to the model. */
 #ifndef OUTILS_H
 #define OUTILS_H
 
@@ -6,17 +6,17 @@
 
 #define OUTIL_INCONNU (-1)
 
-extern const char outils_json[];            /* leur description, pour la requête */
+extern const char outils_json[];            /* their description, for the request */
 extern const ULONG outils_json_taille;
 
 short outil_numero(const char *nom);
 const char *outil_nom(short outil);
 
-/* Limite la taille des résultats selon le contexte du modèle, en tokens. */
+/* Limits the size of results according to the model's context, in tokens. */
 void outils_plafond(LONG contexte);
 
-/* Exécute l'outil, l'annonce à l'écran et écrit son résultat (UTF-8) dans `r`.
-   `arguments` est modifié. FALSE si la mémoire manque. */
+/* Runs the tool, announces it on screen and writes its result (UTF-8) to `r`.
+   `arguments` is modified. FALSE if out of memory. */
 BOOL outil_execute(short outil, char *arguments, struct tampon *r);
 
 #endif

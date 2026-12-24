@@ -1,4 +1,4 @@
-/* Vérifie json.c, texte.c et historique.c sur le Mac (make essai). */
+/* Checks json.c, texte.c and historique.c on the Mac (make essai). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,7 +10,7 @@ static long pris;
 void *memoire_prend(unsigned long n) { pris += n; return malloc(n); }
 void memoire_rend(void *p, unsigned long n) { pris -= n; free(p); }
 
-/* La conversation en abrégé : U ou M et le premier caractère du texte. */
+/* The conversation in short: role letter and first character of the text. */
 static const char *resume(void)
 {
     static char s[200];
@@ -75,7 +75,7 @@ int main(void)
     egal("emoji", latin("a😀b"), "a?b");
     egal("commande console", latin("a\x1B[2Jb\xC2\x9B" "c"), "a[2Jbc");
     egal("utf8 invalide", latin("a\x80" "b\xC3z"), "a?bz");
-    {   /* aucun remplacement plus long que l'original, tout le plan de base */
+    {   /* no replacement longer than the original, over the whole basic plane */
         long c; int pire = 0;
         for (c = 0x80; c < 0x10000; c++) {
             struct utf8 x = { 0, 0 };
