@@ -16,6 +16,7 @@ struct config {
     int stats;
     int confirm;                            /* ask before changing a file */
     int confirm_run;                        /* ask before running a command */
+    int show_thinking;                      /* its text, not only "Thinking..." */
 };
 
 extern struct config config;

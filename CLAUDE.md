@@ -150,6 +150,14 @@ fichier arrête le programme avec le numéro de ligne.
   contexte.
 - `reasoning_budget_message` est nécessaire : sans lui, gemma, arrêté net avec
   une limite très basse, continuait sa réflexion dans la réponse.
+- `SHOWTHINKING` et `/showthinking on|off` : texte de la réflexion affiché en
+  italique gris foncé (`3;34m`), coupé par défaut (décision de l'utilisateur,
+  25/12/2026) ; sinon « Thinking... » s'affiche puis s'efface. Jamais écrit dans
+  un fichier.
+- Console : chaque écriture rogne le bord penché du dernier caractère en
+  italique. Le texte est donc envoyé par mots entiers, coupé après une espace.
+  Les couleurs 30 à 37 sont celles du Workbench (30 et 35 illisibles sur son fond
+  gris) ; 90 à 97 et `38;5;n` ne donnent rien d'utile.
 - Pas de copies `.bak` (décision de l'utilisateur, 24/12/2026).
 
 ## Compilation
@@ -270,6 +278,8 @@ tampons en lisant un fichier de 13 Ko en trois fois (contexte de 6 000).
   `../outils-dev/vnc/vnc.py` (voir le `CLAUDE.md` parent). Règle de
   l'utilisateur : regarder l'écran après chaque action, jamais d'enchaînement
   à l'aveugle, aucune pause ajoutée.
+  Si l'utilisateur se sert aussi de l'Amiga, regarder l'écran avant de taper :
+  les frappes se mêlent aux siennes dans le Shell actif (arrivé le 25/12/2026).
 - Mise en route du relais VNC :
   1. Conditions : WinUAE lancé sur la configuration `A4000` (ScreenSharing
      démarre seul depuis `WBStartup`) et partage d'écran de macOS coupé, car

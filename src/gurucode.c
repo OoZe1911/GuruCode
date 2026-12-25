@@ -65,6 +65,7 @@ static const char help_text[] =
     "/new               start a new conversation\n"
     "/thinking [level]  show or set thinking: off, low, medium, high (or /effort)\n"
     "/model [name]      show or set the model name\n"
+    "/showthinking [on|off]  show or hide what the model thinks\n"
     "/confirm [on|off]  show or set asking before files change and commands run\n"
     "/settings          show the current settings\n"
     "/help              show this list\n"
@@ -83,12 +84,45 @@ static int call_count;
 
 /* --- Display --- */
 
+/* Italics too: a Workbench with four colours has no dark grey. */
+#define THINKING_STYLE "\x9B" "3;34m"
+#define PLAIN_STYLE "\x9B" "0m"
+
+static BOOL thinking_shown, line_open;     /* as text; unfinished line */
+
 static void show_thinking(BOOL start)
 {
     if (!console) return;
-    if (start) print("Thinking...");
-    else print_escape("\r\x9B" "K");
+    if (start) {
+        thinking_shown = config.show_thinking;
+        line_open = FALSE;
+        print_escape(thinking_shown ? THINKING_STYLE : "Thinking...");
+    } else if (thinking_shown) {
+        print_escape(PLAIN_STYLE);
+        if (line_open) print("\n");
+    } else print_escape("\r\x9B" "K");
     Flush(Output());
+}
+
+/* The console cuts the slanted edge of the last letter of each write, so what
+   follows the last space waits in the output buffer for the next piece. */
+static void show_thought(char *t)
+{
+    char *end, next;
+
+    if (!console || !thinking_shown) return;
+    if (!line_open) while (*t == '\n') t++;     /* no empty line at the top */
+    if (!*t) return;
+    for (end = t + strlen(t); end > t && end[-1] != ' ' && end[-1] != '\n'; end--) ;
+    line_open = t[strlen(t) - 1] != '\n';
+    if (end > t) {
+        next = *end;
+        *end = 0;
+        print(t);
+        Flush(Output());
+        *end = next;
+    }
+    print(end);
 }
 
 static LONG now(void)                   /* in 1/50 s */
@@ -299,7 +333,7 @@ static BOOL receive_answer(void)
 
     if (code < 0) return FALSE;
     while ((r = read_body_line()) > 0) {
-        char *l = received.t, *choice, *delta, *t, *tool_calls;
+        char *l = received.t, *choice, *delta, *t, *tool_calls, *thought;
 
         if (code != 200) {
             server_error(l, code);
@@ -324,8 +358,8 @@ static BOOL receive_answer(void)
         t = json_member(choice, "finish_reason");
         if (t && !strncmp(t, "\"length\"", 8)) cut = TRUE;
         delta = json_member(choice, "delta");
-        t = json_member(delta, "reasoning_content");
-        if (t && *t == '"' && state == WAITING) {
+        thought = json_member(delta, "reasoning_content");
+        if (thought && *thought == '"' && state == WAITING) {
             state = THINKING;
             show_thinking(TRUE);
         }
@@ -333,6 +367,8 @@ static BOOL receive_answer(void)
         t = json_member(delta, "content");
         if (tool_calls && !receive_calls(tool_calls)) { r = -1; break; }
         t = json_string(t);
+        thought = json_string(thought);
+        if (thought && state == THINKING) show_thought(thought);
         if (t && *t) {
             if (state == THINKING) show_thinking(FALSE);
             state = ANSWERING;
@@ -527,6 +563,7 @@ static void show_settings(void)
     Printf("Context      %ld tokens%s\n", context, (LONG)(config.context ? "" : " (auto)"));
     show_level("Thinking     ");
     Printf("Answers      up to %ld tokens\n", config_answer_limit(context));
+    Printf("Show thinking %s\n", (LONG)(config.show_thinking ? "on" : "off"));
     show_confirm("Confirm      ");
     Printf("MicroPython  %s\n", (LONG)(has_python ? "found" : "not found"));
     Printf("Temperature  %s\n", (LONG)(*config.temperature ? config.temperature : "(chosen by the server)"));
@@ -552,6 +589,9 @@ static void command(char *s)
         if (*value) error = config_set("MODEL", value);
         if (!error) Printf("Model: %s\n",
                            (LONG)(*config.model ? config.model : "(chosen by the server)"));
+    } else if (same_word(s, "/showthinking")) {
+        if (*value) error = config_set("SHOWTHINKING", value);
+        if (!error) Printf("Show thinking: %s\n", (LONG)(config.show_thinking ? "on" : "off"));
     } else if (same_word(s, "/confirm")) {
         if (*value && !(error = config_set("CONFIRM", value)))
             config.confirm_run = config.confirm;

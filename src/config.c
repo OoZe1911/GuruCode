@@ -4,7 +4,7 @@
 #include "config.h"
 
 struct config config = {
-    "127.0.0.1", "/v1", 8081, "", 0, THINK_MEDIUM, 2048, 4096, "", 0, 1, 1
+    "127.0.0.1", "/v1", 8081, "", 0, THINK_MEDIUM, 2048, 4096, "", 0, 1, 1, 0
 };
 
 static const char *const levels[] = { "off", "low", "medium", "high" };
@@ -112,6 +112,7 @@ const char *config_set(const char *name, const char *value)
     if (same_word(name, "ANSWERTOKENS")) return set_number(&config.answer_tokens, value, 64);
     if (same_word(name, "TEMPERATURE")) return set_temperature(value);
     if (same_word(name, "STATS")) return set_switch(&config.stats, value);
+    if (same_word(name, "SHOWTHINKING")) return set_switch(&config.show_thinking, value);
     if (same_word(name, "CONFIRMRUN")) return set_switch(&config.confirm_run, value);
     if (same_word(name, "CONFIRM")) return set_switch(&config.confirm, value);
     return "unknown setting";
