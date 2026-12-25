@@ -19,7 +19,7 @@
 long __stack = 32768;
 
 static const char version[] __attribute__((used)) =
-    "$VER: GuruCode 0.7 (24.12.2026)";
+    "$VER: GuruCode 0.8 (25.12.2026)";
 
 #define ARG_TEMPLATE "CONFIG/K,ENDPOINT/K,MODEL/K,CONTEXT/K,THINKING/K,STATS/S,PROMPT/F"
 #define CONFIG_FILE "PROGDIR:GuruCode.conf"
@@ -48,6 +48,18 @@ static const char system_prompt[] =
     "Version file ; version number\n"
     "Status ; running Shell processes\n"
     "Run >NIL: <NIL: program ; start a program that stays open";
+
+/* Added to the system prompt when MicroPython is installed. */
+static const char python_prompt[] =
+    "\nMicroPython is installed. For calculations, text processing or anything "
+    "the commands cannot do, write a short script to T:name.py with the write "
+    "tool, print the result, and run it:\n"
+    "micropython T:name.py ; run a script\n"
+    "micropython -m 1024 T:name.py ; same, with 1024 KB of memory instead of 128\n"
+    "It has the usual small modules (math, re, json, os, time, random, struct), "
+    "not the whole Python library. Floats have only 7 digits and x**0.5 is not "
+    "exact: prefer integers, test i*i <= n for divisors, use math.sqrt for roots.";
+static BOOL has_python;
 
 static const char help_text[] =
     "/new               start a new conversation\n"
@@ -140,10 +152,11 @@ static void put_body(void)
         put(",");
     }
     put("\"max_tokens\":");
-    put_number(budget + config.answer_tokens);
+    put_number(budget + config_answer_limit(context));
     put(",\"stream\":true,\"stream_options\":{\"include_usage\":true}"
          ",\"messages\":[{\"role\":\"system\",\"content\":\"");
     put_json(system_prompt);
+    if (has_python) put_json(python_prompt);
     put("\"}");
     for (m = history_first(); m; m = m->next) {
         if (m->role == USER) {
@@ -344,14 +357,14 @@ static BOOL receive_answer(void)
 /* Tokens per 1000 bytes: cautious at first, then measured on every answer. */
 static ULONG density = 350;
 
-#define FIXED_BYTES (sizeof system_prompt + tools_json_size)
+#define FIXED_BYTES (sizeof system_prompt + (has_python ? sizeof python_prompt : 0) + tools_json_size)
 #define SENT_BYTES (history_bytes() + FIXED_BYTES)
 
 /* The server processes again everything after a cut. So we forget rarely but in
    bulk, going down to half of what fits beside the thinking and the answer. */
 static void make_room(void)
 {
-    LONG room = context - config_think_budget(context) - config.answer_tokens;
+    LONG room = context - config_think_budget(context) - config_answer_limit(context);
     ULONG full, target;
     int n;
 
@@ -513,8 +526,9 @@ static void show_settings(void)
     Printf("Model        %s\n", (LONG)(*config.model ? config.model : "(chosen by the server)"));
     Printf("Context      %ld tokens%s\n", context, (LONG)(config.context ? "" : " (auto)"));
     show_level("Thinking     ");
-    Printf("Answers      up to %ld tokens\n", config.answer_tokens);
+    Printf("Answers      up to %ld tokens\n", config_answer_limit(context));
     show_confirm("Confirm      ");
+    Printf("MicroPython  %s\n", (LONG)(has_python ? "found" : "not found"));
     Printf("Temperature  %s\n", (LONG)(*config.temperature ? config.temperature : "(chosen by the server)"));
 }
 
@@ -556,7 +570,7 @@ static LONG chat_loop(void)
     BOOL interactive = IsInteractive(Input());
     LONG status = RETURN_OK;
 
-    Printf("GuruCode 0.7, %ld token context, thinking %s. Type /help for commands.\n",
+    Printf("GuruCode 0.8, %ld token context, thinking %s. Type /help for commands.\n",
            context, (LONG)config_thinking_name());
     for (;;) {
         char *s = input_line;
@@ -626,6 +640,12 @@ static BOOL read_options(const LONG *a)
     return TRUE;
 }
 
+/* Uses the same path as the run tool. */
+static BOOL find_python(void)
+{
+    return SystemTagList((STRPTR)"Which >NIL: micropython", NULL) == 0;
+}
+
 int main(void)
 {
     LONG a[A_COUNT] = { 0 };
@@ -652,6 +672,7 @@ int main(void)
             if (!context || (announced && context > announced))
                 context = announced ? announced : 8192;
             tools_set_limit(context);
+            has_python = find_python();
             status = a[A_PROMPT] && *(char *)a[A_PROMPT]
                    ? ask((char *)a[A_PROMPT]) : chat_loop();
         }

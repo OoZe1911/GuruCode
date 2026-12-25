@@ -19,7 +19,7 @@ def c_string(file, name):
     found = re.search(re.escape(name) + r"\[\]\s*=((?:\s*" + literal + r")+)\s*;", text)
     return "".join(json.loads(s) for s in re.findall(literal, found.group(1)))
 
-PROMPT = c_string("gurucode.c", "system_prompt")
+PROMPT = c_string("gurucode.c", "system_prompt") + c_string("gurucode.c", "python_prompt")
 TOOLS = json.loads(c_string("tools.c", "tools_json"))
 
 def user(text): return {"role": "user", "content": text}
@@ -57,6 +57,12 @@ CASES = {
     call("read", path="S:Startup-Sequense"), result(NOT_FOUND)],
     lambda n, a: (n == "read" and a.get("path", "").lower() == "s:startup-sequence")
         or command(r"^\s*(list|dir)\s+\"?s:")(n, a)),
+ "script": ([user("Calcule la somme des nombres premiers inférieurs à 1000.")],
+    lambda n, a: n == "write" and re.match(r"(t|ram):.*\.py$", a.get("path", ""), re.I)
+        and "print" in a.get("content", "")),
+ "python": ([user("What is 17 factorial divided by 13 factorial? Use a script."),
+    call("write", path="T:fact.py", content="import math\nprint(math.factorial(17) // math.factorial(13))\n"),
+    result("written")], command(r"^\s*micropython\s+(-m\s+\d+\s+)?\"?t:fact\.py\"?\s*$")),
  "no_tool": ([user("En une phrase, qu'est-ce qu'un tableur ?")], None),
 }
 
@@ -74,7 +80,7 @@ def main():
             left.append(name); continue
         messages, check = CASES[name]
         body = {"messages": [{"role": "system", "content": PROMPT}] + messages,
-                "tools": TOOLS, "temperature": 0, "max_tokens": o.thinking + 200,
+                "tools": TOOLS, "temperature": 0, "max_tokens": o.thinking + 400,
                 "reasoning_budget_tokens": o.thinking,
                 "chat_template_kwargs": {"enable_thinking": o.thinking > 0}}
         if o.thinking:

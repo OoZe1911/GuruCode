@@ -164,6 +164,8 @@ int main(void)
     check("find", find_bytes("aab\0aab", 7, "aab", 3, 1) == 4 ? "ok" : "", "ok");
     check("find at end only", find_bytes("aab", 3, "aabc", 4, 0) == -1 ? "ok" : "", "ok");
     check("find nothing", find_bytes("aab", 3, "", 0, 0) == -1 ? "ok" : "", "ok");
+    check("answer limit", config_answer_limit(16384) == 4096 && config_answer_limit(8192) == 2048
+          && config_answer_limit(131072) == 4096 ? "ok" : "", "ok");
     check("confirm", config_set("CONFIRM", "maybe"), "expected on or off");
     {   /* the file shipped with the program must be valid */
         FILE *f = fopen("GuruCode.conf", "r");

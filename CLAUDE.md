@@ -5,10 +5,11 @@ relie un modèle de langage à quelques outils (lire, écrire, modifier un
 fichier, lancer une commande). Le nom vient de la Guru Meditation. Volonté de
 l'utilisateur : rester simple, à l'opposé d'Amicode, jugé trop complexe.
 
-Projet créé le 24/12/2026. État (version 0.7, même jour) : conversation suivie
+Projet créé le 24/12/2026. État (version 0.8, 25/12/2026) : conversation suivie
 avec oubli par blocs, boucle d'agent, réglages, et les quatre outils `read`,
-`write`, `edit` et `run`, avec confirmation. Le `CLAUDE.md` du dossier parent décrit la machine cible (THEA1200, AmigaOS 3.2.3, RTG, 156 Mo) et les
-moyens de test ; il est chargé automatiquement.
+`write`, `edit` et `run`, avec confirmation ; MicroPython signalé au modèle
+s'il est installé. Le `CLAUDE.md` du dossier parent décrit la machine cible
+(THEA1200, AmigaOS 3.2.3, RTG, 156 Mo) et les moyens de test ; il est chargé automatiquement.
 
 ## Cible
 
@@ -119,6 +120,18 @@ moyens de test ; il est chargé automatiquement.
   `reasoning_budget_message` quand la réflexion est coupée : `edit` échouait à
   chaque fois.
 
+## MicroPython
+
+- Au démarrage, `Which >NIL: micropython` (même chemin que `run`) ; s'il est
+  trouvé, `python_prompt` s'ajoute aux consignes. `/settings` l'indique.
+- Le modèle écrit un script dans `T:` avec `write`, puis le lance avec `run` :
+  deux confirmations. `-c` est évité, à cause des guillemets d'AmigaDOS.
+- Constaté le 25/12/2026 sur la version compilée ce jour-là : `x**0.5` est
+  inexact (`961**0.5` = 30.999998), `math.sqrt` est juste. Un calcul de nombres
+  premiers était faux sans aucune erreur (78 147 au lieu de 76 127) ; les
+  consignes préviennent le modèle, résultats justes depuis. Le portage n'a pas
+  été modifié.
+
 ## Réglages
 
 Fichier `GuruCode.conf`, à côté du programme (`PROGDIR:`), une ligne
@@ -128,6 +141,8 @@ autre. Priorité : valeurs par défaut, fichier, options, puis commandes `/`
 fichier arrête le programme avec le numéro de ligne.
 
 - Le contexte est demandé au serveur (`CONTEXT = AUTO`).
+- Réponse limitée à un quart du contexte (`config_answer_limit`) : avec 8k,
+  `ANSWERTOKENS` ne laissait qu'environ 1 200 tokens à la conversation.
 - Vérifié le 24/12/2026 : le `reasoning_effort` de la requête n'a aucun effet
   sur gemma 4. Les niveaux (`/thinking`, `/effort`) règlent donc une limite en
   tokens, `reasoning_budget_tokens` : `low` = un quart de `THINKTOKENS`,
@@ -239,10 +254,6 @@ tampons en lisant un fichier de 13 Ko en trois fois (contexte de 6 000).
 
 ## Suite prévue (idées de l'utilisateur, 24/12/2026)
 
-- Vérifier si `micropython` est dans le chemin des commandes et, si oui, le
-  signaler au modèle pour qu'il lance de petits scripts (l'utilisateur pense à
-  l'option `-I`). Il est présent dans `C:` sous WinUAE. Lu dans le `main.c` du
-  portage : `-m` (tas en Ko), `-c "code"` ou un fichier ; pas de `-I` vu.
 - Installer un compilateur C sur l'Amiga (à choisir ; vbcc à étudier en premier,
   rien n'est vérifié), pour que le modèle écrive du C et le compile sur place.
 - Proposé par Claude, sans réponse à ce jour : essai sur THEA1200, où GuruCode

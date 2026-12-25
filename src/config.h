@@ -31,6 +31,9 @@ const char *config_thinking_name(void);
 /* Thinking tokens allowed for this context size, 0 if thinking is off. */
 long config_think_budget(long context);
 
+/* Largest answer in tokens: ANSWERTOKENS, but at most a quarter of the context. */
+long config_answer_limit(long context);
+
 int same_word(const char *a, const char *b);    /* ignores case */
 
 #endif

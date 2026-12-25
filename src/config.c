@@ -141,6 +141,11 @@ const char *config_line(char *line)
 
 const char *config_thinking_name(void) { return levels[config.thinking]; }
 
+long config_answer_limit(long context)
+{
+    return config.answer_tokens < context / 4 ? config.answer_tokens : context / 4;
+}
+
 long config_think_budget(long context)
 {
     long n = config.think_tokens;
