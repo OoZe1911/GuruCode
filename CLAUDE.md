@@ -138,9 +138,12 @@ s'il est installé. Le `CLAUDE.md` du dossier parent décrit la machine cible
   dans le portage par l'utilisateur le même jour (`reset_fpcr()` dans `main.c`),
   vérifié sous WinUAE : `test_pow.py` répond `ALL OK`. Vaut aussi pour GuruCode s'il utilise un
   jour des nombres à virgule.
-- Avec le tas de 128 Ko, `HDWine/GuruCode/gcbug.py` finit par une erreur absurde
-  (`NameError … in BIG_ENDIAN`), jamais avec `-m 2048` : défaut mémoire du
-  portage, cause non établie.
+- Second défaut, corrigé par l'utilisateur le 25/12/2026 (version 244) : le
+  ramasse-miettes libérait de la mémoire encore utilisée. GCC pour 68000 n'aligne
+  les pointeurs que sur 2 octets, dans la pile et dans les structures ; la
+  mémoire est maintenant examinée de 2 en 2. `alloca` décalait aussi la pile.
+  Vérifié sous WinUAE avec le tas de 128 Ko, sans perte de vitesse mesurable.
+  Avant la version 244, ne pas se fier aux résultats de MicroPython.
 
 ## Réglages
 
