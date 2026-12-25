@@ -134,10 +134,11 @@ s'il est installé. Le `CLAUDE.md` du dossier parent décrit la machine cible
   (fait par libnix) met le registre FPCR du processeur flottant à 0x40, simple
   précision, pour tout le programme ; même `pow()` en double est alors calculé en
   simple. Les bibliothèques `mathieeedoub*` le mettent à 0x10 (arrondi vers
-  zéro). Avec FPCR = 0 : 0 racine fausse sur 4 095, contre 3 397. À corriger
-  dans le portage par l'utilisateur ; vaut aussi pour GuruCode s'il utilise un
+  zéro). Avec FPCR = 0 : 0 racine fausse sur 4 095, contre 3 397. Corrigé
+  dans le portage par l'utilisateur le même jour (`reset_fpcr()` dans `main.c`),
+  vérifié sous WinUAE : `test_pow.py` répond `ALL OK`. Vaut aussi pour GuruCode s'il utilise un
   jour des nombres à virgule.
-- Avec le tas de 128 Ko, `HDWine/GuruCode/pow.py` finit par une erreur absurde
+- Avec le tas de 128 Ko, `HDWine/GuruCode/gcbug.py` finit par une erreur absurde
   (`NameError … in BIG_ENDIAN`), jamais avec `-m 2048` : défaut mémoire du
   portage, cause non établie.
 
