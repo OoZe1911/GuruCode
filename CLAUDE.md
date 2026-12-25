@@ -129,8 +129,17 @@ s'il est installé. Le `CLAUDE.md` du dossier parent décrit la machine cible
 - Constaté le 25/12/2026 sur la version compilée ce jour-là : `x**0.5` est
   inexact (`961**0.5` = 30.999998), `math.sqrt` est juste. Un calcul de nombres
   premiers était faux sans aucune erreur (78 147 au lieu de 76 127) ; les
-  consignes préviennent le modèle, résultats justes depuis. Le portage n'a pas
-  été modifié.
+  consignes préviennent le modèle, résultats justes depuis.
+- Cause trouvée le 25/12/2026 : ouvrir `mathieeesingbas` ou `mathieeesingtrans`
+  (fait par libnix) met le registre FPCR du processeur flottant à 0x40, simple
+  précision, pour tout le programme ; même `pow()` en double est alors calculé en
+  simple. Les bibliothèques `mathieeedoub*` le mettent à 0x10 (arrondi vers
+  zéro). Avec FPCR = 0 : 0 racine fausse sur 4 095, contre 3 397. À corriger
+  dans le portage par l'utilisateur ; vaut aussi pour GuruCode s'il utilise un
+  jour des nombres à virgule.
+- Avec le tas de 128 Ko, `HDWine/GuruCode/pow.py` finit par une erreur absurde
+  (`NameError … in BIG_ENDIAN`), jamais avec `-m 2048` : défaut mémoire du
+  portage, cause non établie.
 
 ## Réglages
 
