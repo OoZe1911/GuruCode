@@ -5,7 +5,7 @@ relie un modèle de langage à quelques outils (lire, écrire, modifier un
 fichier, lancer une commande). Le nom vient de la Guru Meditation. Volonté de
 l'utilisateur : rester simple, à l'opposé d'Amicode, jugé trop complexe.
 
-Projet créé le 24/12/2026. État (version 0.8, 25/12/2026) : conversation suivie
+Projet créé le 24/12/2026. État (version 0.9, 26/12/2026) : conversation suivie
 avec oubli par blocs, boucle d'agent, réglages, et les quatre outils `read`,
 `write`, `edit` et `run`, avec confirmation ; MicroPython signalé au modèle
 s'il est installé. Le `CLAUDE.md` du dossier parent décrit la machine cible
@@ -77,6 +77,23 @@ s'il est installé. Le `CLAUDE.md` du dossier parent décrit la machine cible
   commentaires) ; `CLAUDE.md` et messages git en français.
 - Pour essayer sans clavier : `GuruCode <questions.txt`, et `CONTEXT n` pour
   provoquer l'oubli avec un petit contexte.
+
+## Accueil et répertoire courant
+
+- Décision de l'utilisateur (26/12/2026) : ce qu'il demande de créer va dans le
+  répertoire courant, sauf avis contraire ; seuls les scripts que le modèle écrit
+  pour ses propres calculs vont dans `T:`. Le chemin courant est donné au modèle
+  (`drawer_prompt`). Le nom fixe `T:temp.py` compte : avec `T:name.py` en
+  exemple, gemma y mettait aussi les scripts demandés.
+- Accueil : logo, version, date de compilation et processeur, puis
+  `bsdsocket.library` et MicroPython (true / false), puis modèle, réflexion,
+  contexte et répertoire. Affiché en conversation seulement, pas avec une
+  question en argument. Sans `bsdsocket.library` : message, code 20, mémoire
+  rendue (essayé avec une version cherchant une bibliothèque inexistante).
+- Numéro de version : `VERSION` dans `gurucode.c` ; la date vient du `Makefile`.
+- Le nom du modèle vient de `model_path` dans `/props`.
+- ScreenSharing prend environ 6,3 Mo dès qu'un client VNC se connecte : en tenir
+  compte dans les mesures de mémoire, et faire `Avail FLUSH` avant et après.
 
 ## Écriture des fichiers
 

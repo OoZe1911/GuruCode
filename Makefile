@@ -14,6 +14,10 @@ build/%.o: src/%.c $(wildcard src/*.h) Makefile
 	@mkdir -p build
 	$(CC) $(CFLAGS) -c -o $@ $<
 
+# The build date is shown at start: compile this file again after any change.
+build/gurucode.o: CFLAGS += -DBUILD_DATE='"$(shell date +%-d.%-m.%Y)"'
+build/gurucode.o: $(SOURCES)
+
 test:
 	@mkdir -p build
 	cc -Wall -Wextra -fsanitize=address,undefined -g -o build/tests \

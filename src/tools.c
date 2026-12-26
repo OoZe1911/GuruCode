@@ -21,7 +21,7 @@ const char tools_json[] =
     "{\"type\":\"function\",\"function\":{\"name\":\"write\","
     "\"description\":\"Creates a text file or replaces it whole. To change part of a file, use edit.\","
     "\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"content\"],\"properties\":{"
-    "\"path\":{\"type\":\"string\",\"description\":\"AmigaDOS path\"},"
+    "\"path\":{\"type\":\"string\",\"description\":\"AmigaDOS path. A plain name is in the current drawer\"},"
     "\"content\":{\"type\":\"string\",\"description\":\"Complete content of the file\"}}}}},"
 
     "{\"type\":\"function\",\"function\":{\"name\":\"edit\","

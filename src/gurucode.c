@@ -18,8 +18,22 @@
 
 long __stack = 32768;
 
+#define VERSION "0.9"
+
+#if defined(__mc68060__)
+#define BUILD_CPU "68060"
+#elif defined(__mc68040__)
+#define BUILD_CPU "68040"
+#elif defined(__mc68030__)
+#define BUILD_CPU "68030"
+#elif defined(__mc68020__)
+#define BUILD_CPU "68020"
+#else
+#define BUILD_CPU "68000"
+#endif
+
 static const char version[] __attribute__((used)) =
-    "$VER: GuruCode 0.8 (25.12.2026)";
+    "$VER: GuruCode " VERSION " (" BUILD_DATE ")";
 
 #define ARG_TEMPLATE "CONFIG/K,ENDPOINT/K,MODEL/K,CONTEXT/K,THINKING/K,STATS/S,PROMPT/F"
 #define CONFIG_FILE "PROGDIR:GuruCode.conf"
@@ -36,7 +50,7 @@ static const char system_prompt[] =
     "parent drawer. Quote names with spaces.\n"
     "Pattern: #? instead of *. Options are keywords, without dashes.\n"
     "Commands, one per line, with their use after the semicolon:\n"
-    "List drawer ; contents of a drawer\n"
+    "List drawer ; names in a drawer (to see inside a file, use the read tool)\n"
     "Dir drawer ALL ; contents, with the drawers inside\n"
     "Info ; free disk space\n"
     "Avail ; free memory\n"
@@ -49,13 +63,22 @@ static const char system_prompt[] =
     "Status ; running Shell processes\n"
     "Run >NIL: <NIL: program ; start a program that stays open";
 
+/* Added to the system prompt, followed by the current drawer. */
+static const char drawer_prompt[] =
+    "\nYou can create any kind of file: text, source code in any language. Create "
+    "what the user asks for in the current drawer, with a plain name such as "
+    "notes.txt, unless the user names another place. T: is erased at each reboot: "
+    "never put there what the user asked for. The current drawer is ";
+static char drawer[256];                    /* UTF-8 */
+
 /* Added to the system prompt when MicroPython is installed. */
 static const char python_prompt[] =
-    "\nMicroPython is installed. For calculations, text processing or anything "
-    "the commands cannot do, write a short script to T:name.py with the write "
-    "tool, print the result, and run it:\n"
-    "micropython T:name.py ; run a script\n"
-    "micropython -m 1024 T:name.py ; same, with 1024 KB of memory instead of 128\n"
+    "\nMicroPython is installed. A script the user asks for goes in the current "
+    "drawer, like any other file. Only when you need a result yourself (calculation, "
+    "text processing), write a throwaway script to T:temp.py with the write tool, "
+    "print the result, and run it:\n"
+    "micropython T:temp.py ; run a script\n"
+    "micropython -m 1024 T:temp.py ; same, with 1024 KB of memory instead of 128\n"
     "It has the usual small modules (math, re, json, os, time, random, struct), "
     "not the whole Python library. Floats have only 7 digits and x**0.5 is not "
     "exact: prefer integers, test i*i <= n for divisors, use math.sqrt for roots.";
@@ -190,6 +213,8 @@ static void put_body(void)
     put(",\"stream\":true,\"stream_options\":{\"include_usage\":true}"
          ",\"messages\":[{\"role\":\"system\",\"content\":\"");
     put_json(system_prompt);
+    put_json(drawer_prompt);
+    put_json(drawer);
     if (has_python) put_json(python_prompt);
     put("\"}");
     for (m = history_first(); m; m = m->next) {
@@ -244,23 +269,40 @@ static BOOL send_request(void)
     return put_flush();
 }
 
-/* Context size announced by the server, 0 if unknown. The reply is about 20 KB:
-   we scan it without keeping it. */
-static LONG query_context(void)
+static char model_name[64];                 /* told by the server, or empty */
+
+/* Reads the answer up to the end of `key`. FALSE if it is not there. */
+static BOOL skip_to(const char *key)
 {
-    static const char key[] = "\"n_ctx\":";
-    LONG c, n = 0;
+    LONG c;
     int i = 0;
+
+    while (key[i] && (c = response_byte()) >= 0)
+        i = c == key[i] ? i + 1 : c == key[0];
+    return !key[i];
+}
+
+/* Asks llama.cpp for the size of its context and the name of its model file.
+   Returns the size, or 0 if the server does not tell. */
+static LONG query_server(void)
+{
+    LONG c, n = 0;
+    size_t len = 0;
 
     if (network_open(config.host, config.port)) {
         put_request_line("GET ", "/props", "");
         put("\r\n");
-        if (put_flush() && response_status() == 200) {
-            while (key[i] && (c = response_byte()) >= 0)
-                i = c == key[i] ? i + 1 : c == key[0];
-            if (!key[i])
-                while ((c = response_byte()) == ' ' || (c >= '0' && c <= '9'))
-                    if (c != ' ') n = n * 10 + c - '0';
+        if (put_flush() && response_status() == 200 && skip_to("\"n_ctx\":")) {
+            while ((c = response_byte()) == ' ' || (c >= '0' && c <= '9'))
+                if (c != ' ') n = n * 10 + c - '0';
+            if (skip_to("\"model_path\":") && skip_to("\"")) {
+                /* The file name only, without its drawers and its ".gguf". */
+                while ((c = response_byte()) >= 0 && c != '"')
+                    if (c == '/' || c == '\\') len = 0;
+                    else if (len < sizeof model_name - 1) model_name[len++] = c;
+                if (len > 5 && !strncmp(model_name + len - 5, ".gguf", 5)) len -= 5;
+                model_name[len] = 0;
+            }
         }
     }
     network_close();
@@ -393,7 +435,8 @@ static BOOL receive_answer(void)
 /* Tokens per 1000 bytes: cautious at first, then measured on every answer. */
 static ULONG density = 350;
 
-#define FIXED_BYTES (sizeof system_prompt + (has_python ? sizeof python_prompt : 0) + tools_json_size)
+#define FIXED_BYTES (sizeof system_prompt + sizeof drawer_prompt + strlen(drawer) \
+                     + (has_python ? sizeof python_prompt : 0) + tools_json_size)
 #define SENT_BYTES (history_bytes() + FIXED_BYTES)
 
 /* The server processes again everything after a cut. So we forget rarely but in
@@ -550,6 +593,14 @@ static void show_level(const char *title)
     print("\n");
 }
 
+static void show_model(void)
+{
+    Printf("Model        %s\n", (LONG)(*config.model ? config.model
+           : *model_name ? model_name : "(chosen by the server)"));
+    show_level("Thinking     ");
+    Printf("Context      %ld tokens\n", context);
+}
+
 static void show_confirm(const char *title)
 {
     Printf("%sfiles %s, commands %s\n", (LONG)title, (LONG)(config.confirm ? "on" : "off"),
@@ -559,9 +610,7 @@ static void show_confirm(const char *title)
 static void show_settings(void)
 {
     Printf("Endpoint     http://%s:%ld%s\n", (LONG)config.host, config.port, (LONG)config.path);
-    Printf("Model        %s\n", (LONG)(*config.model ? config.model : "(chosen by the server)"));
-    Printf("Context      %ld tokens%s\n", context, (LONG)(config.context ? "" : " (auto)"));
-    show_level("Thinking     ");
+    show_model();
     Printf("Answers      up to %ld tokens\n", config_answer_limit(context));
     Printf("Show thinking %s\n", (LONG)(config.show_thinking ? "on" : "off"));
     show_confirm("Confirm      ");
@@ -610,8 +659,10 @@ static LONG chat_loop(void)
     BOOL interactive = IsInteractive(Input());
     LONG status = RETURN_OK;
 
-    Printf("GuruCode 0.8, %ld token context, thinking %s. Type /help for commands.\n",
-           context, (LONG)config_thinking_name());
+    show_model();
+    Printf("Drawer       ");
+    print(drawer);
+    print("\n\nType /help for commands.\n");
     for (;;) {
         char *s = input_line;
         LONG n;
@@ -680,6 +731,28 @@ static BOOL read_options(const LONG *a)
     return TRUE;
 }
 
+static void show_logo(BOOL has_network)
+{
+    print("  ____                   ____          _\n"
+          " / ___|_   _ _ __ _   _ / ___|___   __| | ___\n"
+          "| |  _| | | | '__| | | | |   / _ \\ / _` |/ _ \\   Version " VERSION "\n"
+          "| |_| | |_| | |  | |_| | |__| (_) | (_| |  __/   Built on " BUILD_DATE "\n"
+          " \\____|\\__,_|_|   \\__,_|\\____\\___/ \\__,_|\\___|   For " BUILD_CPU " and up\n\n");
+    Printf("bsdsocket.library  %s\n", (LONG)(has_network ? "true" : "false"));
+    Printf("MicroPython        %s\n\n", (LONG)(has_python ? "true" : "false"));
+    Flush(Output());
+}
+
+static void find_drawer(void)
+{
+    char name[128];
+    BPTR lock = Lock((STRPTR)"", ACCESS_READ);
+
+    if (!lock || !NameFromLock(lock, (STRPTR)name, sizeof name)) strcpy(name, "SYS:");
+    if (lock) UnLock(lock);
+    latin1_to_utf8(name, drawer);
+}
+
 /* Uses the same path as the run tool. */
 static BOOL find_python(void)
 {
@@ -692,6 +765,7 @@ int main(void)
     struct RDArgs *ra;
     LONG status = RETURN_FAIL;
 
+    (void)*(const volatile char *)version;  /* or the linker drops it */
     console = IsInteractive(Output());
     if (!(ra = ReadArgs((STRPTR)ARG_TEMPLATE, a, NULL))) {
         PrintFault(IoErr(), (STRPTR)"GuruCode");
@@ -701,7 +775,13 @@ int main(void)
     else if (!(pool = CreatePool(MEMF_ANY, 16384, 8192)))
         print("Not enough memory.\n");
     else {
-        LONG announced = query_context();
+        LONG announced;
+        BOOL chat = !a[A_PROMPT] || !*(char *)a[A_PROMPT], has_network = network_available();
+
+        has_python = find_python();
+        find_drawer();
+        if (chat) show_logo(has_network);
+        announced = query_server();
 
         if (network_error && !announced) {
             print(network_error);
@@ -712,9 +792,7 @@ int main(void)
             if (!context || (announced && context > announced))
                 context = announced ? announced : 8192;
             tools_set_limit(context);
-            has_python = find_python();
-            status = a[A_PROMPT] && *(char *)a[A_PROMPT]
-                   ? ask((char *)a[A_PROMPT]) : chat_loop();
+            status = chat ? chat_loop() : ask((char *)a[A_PROMPT]);
         }
         DeletePool(pool);
     }

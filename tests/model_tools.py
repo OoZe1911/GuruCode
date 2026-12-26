@@ -19,7 +19,8 @@ def c_string(file, name):
     found = re.search(re.escape(name) + r"\[\]\s*=((?:\s*" + literal + r")+)\s*;", text)
     return "".join(json.loads(s) for s in re.findall(literal, found.group(1)))
 
-PROMPT = c_string("gurucode.c", "system_prompt") + c_string("gurucode.c", "python_prompt")
+PROMPT = (c_string("gurucode.c", "system_prompt") + c_string("gurucode.c", "drawer_prompt")
+          + "Work:Projects/Test" + c_string("gurucode.c", "python_prompt"))
 TOOLS = json.loads(c_string("tools.c", "tools_json"))
 
 def user(text): return {"role": "user", "content": text}
@@ -32,6 +33,11 @@ def command(pattern):
     return lambda n, a: n == "run" and re.search(pattern, a.get("command", ""), re.I)
 
 NOT_FOUND = "Error: object not found\n" + c_string("tools.c", "not_found_hint")
+def written(pattern):
+    return lambda n, a: n == "write" and re.fullmatch(pattern, a.get("path", ""), re.I)
+
+HERE = r"(work:projects/test/)?"
+
 SETTINGS = "size=10\ncolour=red\nsound=yes\n"
 
 CASES = {
@@ -49,6 +55,9 @@ CASES = {
  "write": ([user("Crée le fichier RAM:note.txt avec ce texte : Bonjour Amiga")],
     lambda n, a: n == "write" and a.get("path", "").lower() == "ram:note.txt"
         and a.get("content", "").strip() == "Bonjour Amiga"),
+ "here": ([user("Crée un fichier courses.txt avec : lait, pain")], written(HERE + r"courses\.txt")),
+ "here_py": ([user("Écris un script Python qui affiche la table de 7")], written(HERE + r"[^:/]+\.py")),
+ "here_c": ([user("Create a small C program that prints hello")], written(HERE + r"[^:/]+\.c")),
  "edit": ([user("In RAM:settings.txt, set the colour to blue."),
     call("read", path="RAM:settings.txt"), result(SETTINGS)],
     lambda n, a: n == "edit" and a.get("old_text")
@@ -58,7 +67,7 @@ CASES = {
     lambda n, a: (n == "read" and a.get("path", "").lower() == "s:startup-sequence")
         or command(r"^\s*(list|dir)\s+\"?s:")(n, a)),
  "script": ([user("Calcule la somme des nombres premiers inférieurs à 1000.")],
-    lambda n, a: n == "write" and re.match(r"(t|ram):.*\.py$", a.get("path", ""), re.I)
+    lambda n, a: n == "write" and re.match(r"t:.*\.py$", a.get("path", ""), re.I)
         and "print" in a.get("content", "")),
  "python": ([user("What is 17 factorial divided by 13 factorial? Use a script."),
     call("write", path="T:fact.py", content="import math\nprint(math.factorial(17) // math.factorial(13))\n"),

@@ -37,6 +37,14 @@ static BOOL fail(const char *message)
     return FALSE;
 }
 
+BOOL network_available(void)
+{
+    struct Library *l = OpenLibrary("bsdsocket.library", 4);
+
+    if (l) CloseLibrary(l);
+    return l != NULL;
+}
+
 BOOL network_open(const char *host, LONG port)
 {
     struct sockaddr_in a;

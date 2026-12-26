@@ -10,6 +10,7 @@ extern const char *network_error;
 extern BOOL interrupted;
 extern LONG recv_count;                       /* number of recv() calls */
 
+BOOL network_available(void);               /* is there a bsdsocket.library? */
 BOOL network_open(const char *host, LONG port);
 void network_close(void);                    /* safe if nothing is open */
 
