@@ -47,9 +47,11 @@ static const char system_prompt[] =
     "than guess. After an error, try another way before giving up.\n"
     "The run tool uses the AmigaDOS Shell, not Unix.\n"
     "Paths: Volume:drawer/file (SYS:, RAM:, S:). No leading /; a single / is the "
-    "parent drawer. Quote names with spaces.\n"
+    "parent drawer. There is no . or .. here: for a file of the current drawer, give "
+    "its name alone. Quote names with spaces.\n"
     "Pattern: #? instead of *. Options are keywords, without dashes.\n"
     "Commands, one per line, with their use after the semicolon:\n"
+    "List ; names in the current drawer\n"
     "List drawer ; names in a drawer (to see inside a file, use the read tool)\n"
     "Dir drawer ALL ; contents, with the drawers inside\n"
     "Info ; free disk space\n"
@@ -61,7 +63,9 @@ static const char system_prompt[] =
     "Search path \"text\" ALL ; look for text in files\n"
     "Version file ; version number\n"
     "Status ; running Shell processes\n"
-    "Run >NIL: <NIL: program ; start a program that stays open";
+    "program ; run a program and see what it prints\n"
+    "Run >NIL: <NIL: program ; only for a program that stays open, such as one "
+    "with a window: what it prints and its errors are lost";
 
 /* Added to the system prompt, followed by the current drawer. */
 static const char drawer_prompt[] =
@@ -81,7 +85,17 @@ static const char python_prompt[] =
     "micropython -m 1024 T:temp.py ; same, with 1024 KB of memory instead of 128\n"
     "It has the usual small modules (math, re, json, os, time, random, struct), "
     "not the whole Python library.";
-static BOOL has_python;
+
+/* Added to the system prompt when the C compiler vbcc is installed. */
+static const char c_prompt[] =
+    "\nThe C compiler vbcc is installed. Its command is vc:\n"
+    "vc name.c -o name -lmieee -lauto -lamiga ; compile, always with all of this\n"
+    "name ; then run it, to check what it prints\n"
+    "It accepts C99 and the standard library, not POSIX (no unistd.h, no fork). "
+    "Prefer stdio.h. Only when AmigaOS functions are needed (windows, system), include "
+    "proto/exec.h, proto/dos.h, proto/intuition.h...: the libraries open by themselves. "
+    "If vc reports errors, correct the source with the edit tool and compile again.";
+static BOOL has_python, has_vbcc;
 
 static const char help_text[] =
     "/new               start a new conversation\n"
@@ -235,6 +249,7 @@ static void put_body(void)
     put_json(drawer_prompt);
     put_json(drawer);
     if (has_python) put_json(python_prompt);
+    if (has_vbcc) put_json(c_prompt);
     put("\"}");
     for (m = history_first(); m; m = m->next) {
         if (m->role == USER) {
@@ -463,7 +478,8 @@ static BOOL receive_answer(void)
 static ULONG density = 350;
 
 #define FIXED_BYTES (sizeof system_prompt + sizeof drawer_prompt + strlen(drawer) \
-                     + (has_python ? sizeof python_prompt : 0) + tools_json_size)
+                     + (has_python ? sizeof python_prompt : 0) \
+                     + (has_vbcc ? sizeof c_prompt : 0) + tools_json_size)
 #define SENT_BYTES (history_bytes() + FIXED_BYTES)
 
 /* The server processes again everything after a cut. So we forget rarely but in
@@ -642,6 +658,7 @@ static void show_settings(void)
     Printf("Show thinking %s\n", (LONG)(config.show_thinking ? "on" : "off"));
     show_confirm("Confirm      ");
     Printf("MicroPython  %s\n", (LONG)(has_python ? "found" : "not found"));
+    Printf("vbcc         %s\n", (LONG)(has_vbcc ? "found" : "not found"));
     Printf("Temperature  %s\n", (LONG)(*config.temperature ? config.temperature : "(chosen by the server)"));
 }
 
@@ -766,7 +783,8 @@ static void show_logo(BOOL has_network)
           "| |_| | |_| | |  | |_| | |__| (_) | (_| |  __/   Built on " BUILD_DATE "\n"
           " \\____|\\__,_|_|   \\__,_|\\____\\___/ \\__,_|\\___|   For " BUILD_CPU " and up\n\n");
     Printf("bsdsocket.library  %s\n", (LONG)(has_network ? "true" : "false"));
-    Printf("MicroPython        %s\n\n", (LONG)(has_python ? "true" : "false"));
+    Printf("MicroPython        %s\n", (LONG)(has_python ? "true" : "false"));
+    Printf("vbcc (C compiler)  %s\n\n", (LONG)(has_vbcc ? "true" : "false"));
     Flush(Output());
 }
 
@@ -781,9 +799,9 @@ static void find_drawer(void)
 }
 
 /* Uses the same path as the run tool. */
-static BOOL find_python(void)
+static BOOL found(const char *which)
 {
-    return SystemTagList((STRPTR)"Which >NIL: micropython", NULL) == 0;
+    return SystemTagList((STRPTR)which, NULL) == 0;
 }
 
 int main(void)
@@ -805,7 +823,8 @@ int main(void)
         LONG announced;
         BOOL chat = !a[A_PROMPT] || !*(char *)a[A_PROMPT], has_network = network_available();
 
-        has_python = find_python();
+        has_python = found("Which >NIL: micropython");
+        has_vbcc = found("Which >NIL: vc");
         find_drawer();
         if (chat) show_logo(has_network);
         announced = query_server();

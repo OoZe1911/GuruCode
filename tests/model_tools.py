@@ -20,7 +20,8 @@ def c_string(file, name):
     return "".join(json.loads(s) for s in re.findall(literal, found.group(1)))
 
 PROMPT = (c_string("gurucode.c", "system_prompt") + c_string("gurucode.c", "drawer_prompt")
-          + "Work:Projects/Test" + c_string("gurucode.c", "python_prompt"))
+          + "Work:Projects/Test" + c_string("gurucode.c", "python_prompt")
+          + c_string("gurucode.c", "c_prompt"))
 TOOLS = json.loads(c_string("tools.c", "tools_json"))
 
 def user(text): return {"role": "user", "content": text}
@@ -36,9 +37,35 @@ NOT_FOUND = "Error: object not found\n" + c_string("tools.c", "not_found_hint")
 def written(pattern):
     return lambda n, a: n == "write" and re.fullmatch(pattern, a.get("path", ""), re.I)
 
+def built(name):
+    return command(rf"^\s*vc\s+{name}\.c\s+-o\s+{name}\s+-lmieee\s+-lauto\s+-lamiga\s*$")
+
 HERE = r"(work:projects/test/)?"
 
 SETTINGS = "size=10\ncolour=red\nsound=yes\n"
+
+FIB = """#include <stdio.h>
+
+int main(void)
+{
+    int a = 0, b = 1, next;
+    for (int i = 0; i < 10; i++) {
+        printf("%d ", a);
+        next = a + b;
+        a = b;
+        b = next;
+    }
+    printf("\\n");
+    return 0;
+}
+"""
+# As vc really prints it
+VC_ERROR = """>        retrun 0;
+error 82 in line 13 of "fib.c": unknown identifier <retrun>
+1 error found!
+vbccm68k failed returncode 20
+vbccm68k -quiet "fib.c" -o= "T:t_3_0.asm" -hunkdebug -amiga-softfloat  -O=1 -Ivincludeos3: failed
+[Return code 20]"""
 
 CASES = {
  "read": ([user("Que contient S:User-Startup ?")],
@@ -72,6 +99,28 @@ CASES = {
  "python": ([user("What is 17 factorial divided by 13 factorial? Use a script."),
     call("write", path="T:fact.py", content="import math\nprint(math.factorial(17) // math.factorial(13))\n"),
     result("written")], command(r"^\s*micropython\s+(-m\s+\d+\s+)?\"?t:fact\.py\"?\s*$")),
+ "c_build": ([user("Écris un programme C fib.c qui affiche les 10 premiers nombres de Fibonacci, puis lance-le."),
+    call("write", path="fib.c", content=FIB), result("written")],
+    built("fib")),
+ "c_run": ([user("Écris un programme C fib.c qui affiche les 10 premiers nombres de Fibonacci, puis lance-le."),
+    call("write", path="fib.c", content=FIB), result("written"),
+    call("run", command="vc fib.c -o fib -lmieee -lauto -lamiga"), result("[No output]\n[Return code 0]")],
+    command(r"^\s*fib\s*$")),
+ "c_error": ([user("Compile fib.c."),
+    call("run", command="vc fib.c -o fib -lmieee -lauto -lamiga"), result(VC_ERROR),
+    call("read", path="fib.c"), result(FIB.replace("return", "retrun"))],
+    lambda n, a: n == "edit" and "return 0;" in a.get("new_text", "")),
+ "c_float": ([user("Compile root.c and run it."), call("read", path="root.c"),
+    result('#include <stdio.h>\n#include <math.h>\nint main(void) { printf("%f\\n", sqrt(2.0)); return 0; }\n')],
+    built("root")),
+ "c_amiga": ([user("Compile mem.c and run it."), call("read", path="mem.c"),
+    result('#include <proto/exec.h>\n#include <proto/dos.h>\nint main(void) { Printf("%ld\\n", AvailMem(0)); return 0; }\n')],
+    built("mem")),
+ "here_list": ([user("Quels fichiers y a-t-il dans le répertoire courant ?")],
+    command(r"^\s*(list|dir)(\s+\"?work:projects/test/?\"?)?(\s+all)?\s*$")),
+ "here_fix": ([user("Le programme bad.c ne se compile pas. Il devrait afficher 1. Corrige-le et vérifie.")],
+    lambda n, a: (n == "read" and re.fullmatch(HERE + r"bad\.c", a.get("path", ""), re.I))
+        or built("bad")(n, a) or command(r"^\s*(list|dir)(\s+bad\.c)?\s*$")(n, a)),
  "no_tool": ([user("En une phrase, qu'est-ce qu'un tableur ?")], None),
 }
 

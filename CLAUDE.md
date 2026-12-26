@@ -7,8 +7,8 @@ l'utilisateur : rester simple, à l'opposé d'Amicode, jugé trop complexe.
 
 Projet créé le 24/12/2026. État (version 0.9, 26/12/2026) : conversation suivie
 avec oubli par blocs, boucle d'agent, réglages, et les quatre outils `read`,
-`write`, `edit` et `run`, avec confirmation ; MicroPython signalé au modèle
-s'il est installé. Le `CLAUDE.md` du dossier parent décrit la machine cible
+`write`, `edit` et `run`, avec confirmation ; MicroPython et vbcc signalés au
+modèle s'ils sont installés. Le `CLAUDE.md` du dossier parent décrit la machine cible
 (THEA1200, AmigaOS 3.2.3, RTG, 156 Mo) et les moyens de test ; il est chargé automatiquement.
 
 ## Cible
@@ -23,7 +23,7 @@ s'il est installé. Le `CLAUDE.md` du dossier parent décrit la machine cible
   ne rien y modifier). Premier modèle essayé : gemma 4. Cible : n'importe
   quel modèle (utilisateur, 26/12/2026) ; ne rien écrire dans le code qui soit
   propre à l'un d'eux. Autres disponibles : Qwen, LFM.
-- Consignes et outils : environ 880 tokens (mesurés avec gemma), à lire en entier
+- Consignes et outils : environ 1090 tokens (mesurés avec gemma), à lire en entier
   à la première question. Nom du modèle et contexte ne sont lus qu'au démarrage :
   relancer GuruCode après un changement de modèle.
 - Le serveur de llama.cpp parle le protocole d'OpenAI en HTTP simple : ni
@@ -101,7 +101,7 @@ s'il est installé. Le `CLAUDE.md` du dossier parent décrit la machine cible
   (`drawer_prompt`). Le nom fixe `T:temp.py` compte : avec `T:name.py` en
   exemple, gemma y mettait aussi les scripts demandés.
 - Accueil : logo, version, date de compilation et processeur, puis
-  `bsdsocket.library` et MicroPython (true / false), puis modèle, réflexion,
+  `bsdsocket.library`, MicroPython et vbcc (true / false), puis modèle, réflexion,
   contexte et répertoire. Affiché en conversation seulement, pas avec une
   question en argument. Sans `bsdsocket.library` : message, code 20, mémoire
   rendue (essayé avec une version cherchant une bibliothèque inexistante).
@@ -206,9 +206,21 @@ s'il est installé. Le `CLAUDE.md` du dossier parent décrit la machine cible
   tiroir principal ni installateur). Assignations dans `S:User-Startup`.
 - La commande est `vc`, pas `vbcc` : `vc hello.c -o hello`. Vérifié avec la pile
   de 4 096 octets : C99 (`for (int i...`), et en-têtes du NDK avec `-lamiga`.
-- Depuis GuruCode, `vc` est trouvé. Sans consigne, gemma oublie `-o` (le résultat
-  s'appelle `a.out`), lance un programme inexistant par `Run >NIL:` et annonce un
-  succès : des consignes propres au C sont nécessaires.
+- `Which >NIL: vc` au démarrage ; si `vc` est trouvé, `c_prompt` s'ajoute aux
+  consignes. Sans elles, gemma oubliait `-o`, lançait un programme inexistant par
+  `Run >NIL:` et annonçait un succès.
+- Une seule commande est donnée au modèle : `vc x.c -o x -lmieee -lauto -lamiga`.
+  Sans `-lmieee`, `sqrt` manque ; sans `-lauto`, `IntuitionBase` manque. Coût des
+  trois : 3,4 Ko par programme. Compter une dizaine de secondes sous WinUAE avec
+  les en-têtes d'Intuition, 3 s environ sans eux.
+- « Prefer stdio.h » est nécessaire : sinon gemma écrit un simple « hello » avec
+  les fonctions d'AmigaOS.
+- gemma employait `.` pour le répertoire courant (`List .`), qui n'existe pas en
+  AmigaDOS : précisé dans `system_prompt`.
+- Vérifié sous WinUAE le 26/12/2026 (gemma, réflexion « medium ») : programme
+  écrit, compilé et lancé ; programme fautif corrigé, recompilé et vérifié.
+  `tests/model_tools.py` compte 23 cas, tous réussis sans réflexion. Pas encore
+  essayé : faire écrire un programme qui ouvre une fenêtre.
 
 ## Réglages
 
@@ -347,7 +359,6 @@ tampons en lisant un fichier de 13 Ko en trois fois (contexte de 6 000).
 
 ## Suite prévue (idées de l'utilisateur, 24/12/2026)
 
-- Consignes pour que le modèle écrive du C et le compile sur place avec `vc`.
 - Proposé par Claude, sans réponse à ce jour : essai sur THEA1200, où GuruCode
   n'a jamais tourné. Demander l'accord avant de déposer quoi que ce soit sur
   `USB-Fab`.
