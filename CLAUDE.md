@@ -165,9 +165,15 @@ s'il est installé. Le `CLAUDE.md` du dossier parent décrit la machine cible
   de MicroPython ; tout souci lui est remonté et c'est lui qui le corrige et
   recompile. Les mises en garde sur les nombres à virgule ont donc été retirées
   des consignes.
-- La version 244 calcule en simple précision (`MICROPY_FLOAT_IMPL_FLOAT`) :
-  environ 7 chiffres justes, `math.pi` à 10 décimales donne 3.1415928000. Passage
-  en double précision prévu par l'utilisateur.
+- Version 245 (26/12/2026) : double précision, `math.pi` juste à 10 décimales,
+  même vitesse que la 244. Essai sous WinUAE : `test_gc.py` passe, `test_pow.py`
+  échoue (il passe sous vamos) : `x**0.5` n'est exact que pour 634 carrés sur
+  4 095, somme des nombres premiers sous 1 000 fausse (77 390). Cause : le `pow()` de
+  libnix se trompe du dernier chiffre, même avec FPCR = 0. `sqrt()` et le
+  `lib/libm_dbl/pow.c` de MicroPython donnent 4 095 sur 4 095. Signalé à
+  l'utilisateur, à corriger de son côté.
+- `time.ticks_ms()` et `ticks_us()` renvoient toujours 0 (non réalisés dans le
+  portage) : mesurer avec `time.time()`.
 
 ## Réglages
 
