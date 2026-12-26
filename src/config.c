@@ -7,10 +7,11 @@
 #define AUTODOCS_DEFAULT "vincludeos3:/Autodocs"
 
 struct config config = {
-    "127.0.0.1", "/v1", 8081, "", 0, THINK_MEDIUM, 2048, 4096, "", 0, 1, 1,
+    LLAMACPP, "127.0.0.1", "/v1", 8081, "", 0, THINK_MEDIUM, 2048, 4096, "", 0, 1, 1,
     AUTODOCS_DEFAULT, 0
 };
 
+static const char *const providers[] = { "llamacpp", "ollama" };
 static const char *const levels[] = { "off", "low", "medium", "high" };
 
 static char lower(char c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
@@ -93,6 +94,18 @@ static const char *set_thinking(const char *value)
     return "expected off, low, medium or high";
 }
 
+static const char *set_provider(const char *value)
+{
+    int i;
+
+    for (i = LLAMACPP; i <= OLLAMA; i++)
+        if (same_word(value, providers[i])) {
+            config.provider = i;
+            return NULL;
+        }
+    return "expected LLAMACPP or OLLAMA";
+}
+
 static const char *set_temperature(const char *value)
 {
     if (same_word(value, "auto")) value = "";
@@ -104,6 +117,7 @@ static const char *set_temperature(const char *value)
 
 const char *config_set(const char *name, const char *value)
 {
+    if (same_word(name, "PROVIDER")) return set_provider(value);
     if (same_word(name, "ENDPOINT")) return set_endpoint(value);
     if (same_word(name, "MODEL")) return set_text(config.model, sizeof config.model, value);
     if (same_word(name, "CONTEXT")) {
@@ -146,6 +160,8 @@ const char *config_line(char *line)
     *value++ = 0;
     return config_set(trim(line), trim(value));
 }
+
+const char *config_provider_name(void) { return providers[config.provider]; }
 
 const char *config_thinking_name(void) { return levels[config.thinking]; }
 

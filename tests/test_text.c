@@ -138,6 +138,9 @@ int main(void)
         check("budget capped", config_think_budget(8000) == 4000 ? "ok" : "", "ok");
         config_set("THINKING", "low");
         check("budget low", config_think_budget(100000) == 512 ? "ok" : "", "ok");
+        check("provider", config_set("PROVIDER", "Ollama"), NULL);
+        check("provider name", config_provider_name(), "ollama");
+        check("bad provider", config_set("PROVIDER", "x"), "expected LLAMACPP or OLLAMA");
         check("endpoint", config_set("ENDPOINT", "http://mac.local:1234/v1/"), NULL);
         check("host", config.host, "mac.local");
         check("path", config.path, "/v1");

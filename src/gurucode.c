@@ -193,6 +193,19 @@ static LONG now(void)                   /* in 1/50 s */
 
 /* --- Request --- */
 
+/* Told by Ollama: false,true or "low","medium","high"... or only false if the
+   model cannot think. Empty if it does not tell. */
+static char think_values[100];
+
+static BOOL has_think_value(const char *value)
+{
+    char quoted[12] = "\"";
+
+    strcat(quoted, value);
+    strcat(quoted, "\"");
+    return strstr(think_values, quoted) != NULL;
+}
+
 /* One turn of the model: its text, if any, and the tools it calls. Returns the
    last message used. */
 static const struct message *put_model_turn(const struct message *m)
@@ -269,6 +282,17 @@ static void put_body(void)
     }
     put("],\"tools\":");
     put(tools_json);
+    if (config.provider == OLLAMA) {
+        /* It has no limit in tokens. For a model that only knows yes or no, any
+           level means yes. */
+        if (!budget || strstr(think_values, "true") || has_think_value(config_thinking_name())) {
+            put(",\"reasoning_effort\":\"");
+            put(budget ? config_thinking_name() : "none");
+            put("\"");
+        }
+        put("}");
+        return;
+    }
     /* A budget works with every model, unlike named effort levels. The message
        keeps the model from going on thinking in its answer. */
     put(",\"reasoning_budget_tokens\":");
@@ -319,33 +343,6 @@ static BOOL skip_to(const char *key)
     return !key[i];
 }
 
-/* Asks llama.cpp for the size of its context and the name of its model file.
-   Returns the size, or 0 if the server does not tell. */
-static LONG query_server(void)
-{
-    LONG c, n = 0;
-    size_t len = 0;
-
-    if (network_open(config.host, config.port)) {
-        put_request_line("GET ", "/props", "");
-        put("\r\n");
-        if (put_flush() && response_status() == 200 && skip_to("\"n_ctx\":")) {
-            while ((c = response_byte()) == ' ' || (c >= '0' && c <= '9'))
-                if (c != ' ') n = n * 10 + c - '0';
-            if (skip_to("\"model_path\":") && skip_to("\"")) {
-                /* The file name only, without its drawers and its ".gguf". */
-                while ((c = response_byte()) >= 0 && c != '"')
-                    if (c == '/' || c == '\\') len = 0;
-                    else if (len < sizeof model_name - 1) model_name[len++] = c;
-                if (len > 5 && !strncmp(model_name + len - 5, ".gguf", 5)) len -= 5;
-                model_name[len] = 0;
-            }
-        }
-    }
-    network_close();
-    return n;
-}
-
 /* --- Answer --- */
 
 /* 1: a line in `received`; 0: end; -1: out of memory. */
@@ -364,7 +361,10 @@ static int read_body_line(void)
 
 static void server_error(char *json, LONG code)
 {
-    char *m = json_string(json_member(json_member(json, "error"), "message"));
+    char *error = json_member(json, "error");
+    char *m = json_string(json_member(error, "message"));
+
+    if (!m) m = json_string(error);         /* Ollama's own requests */
 
     print("The server refused the request");
     if (code) Printf(" (%ld)", code);
@@ -441,7 +441,7 @@ static BOOL receive_answer(void)
         t = json_member(choice, "finish_reason");
         if (t && !strncmp(t, "\"length\"", 8)) cut = TRUE;
         delta = json_member(choice, "delta");
-        thought = json_member(delta, "reasoning_content");
+        thought = json_member(delta, config.provider == OLLAMA ? "reasoning" : "reasoning_content");
         if (thought && *thought == '"' && state == WAITING) {
             state = THINKING;
             show_thinking(TRUE);
@@ -476,6 +476,127 @@ static BOOL receive_answer(void)
     else if (state != ANSWERING && !call_count) print("[Empty answer.]\n");
     else return TRUE;
     return FALSE;
+}
+
+/* --- What the server tells about the model --- */
+
+static LONG read_number(void)
+{
+    LONG c, n = 0;
+
+    while ((c = response_byte()) == ' ' || (c >= '0' && c <= '9'))
+        if (c != ' ') n = n * 10 + c - '0';
+    return n;
+}
+
+/* The size of the context, or 0 if the server does not tell. Sets model_name. */
+static LONG query_llamacpp(void)
+{
+    LONG c, n = 0;
+    size_t len = 0;
+
+    if (network_open(config.host, config.port)) {
+        put_request_line("GET ", "/props", "");
+        put("\r\n");
+        if (put_flush() && response_status() == 200 && skip_to("\"n_ctx\":")) {
+            n = read_number();
+            if (skip_to("\"model_path\":") && skip_to("\"")) {
+                /* The file name only, without its drawers and its ".gguf". */
+                while ((c = response_byte()) >= 0 && c != '"')
+                    if (c == '/' || c == '\\') len = 0;
+                    else if (len < sizeof model_name - 1) model_name[len++] = c;
+                if (len > 5 && !strncmp(model_name + len - 5, ".gguf", 5)) len -= 5;
+                model_name[len] = 0;
+            }
+        }
+    }
+    network_close();
+    return n;
+}
+
+static void put_model(void)
+{
+    put("{\"model\":\"");
+    put_json(config.model);
+    put("\",\"stream\":false}");
+}
+
+/* Sends the name of the model there. Returns the HTTP code, 0 without an answer. */
+static LONG post_model(const char *path)
+{
+    LONG size, code;
+
+    if (!network_open(config.host, config.port)) return 0;
+    count_begin();
+    put_model();
+    size = count_end();
+    put_request_line("POST ", path, "");
+    put("Content-Type: application/json\r\nContent-Length: ");
+    put_number(size);
+    put("\r\n\r\n");
+    put_model();
+    return put_flush() && (code = response_status()) > 0 ? code : 0;
+}
+
+/* Ollama only knows the size of the context once the model is loaded, which the
+   first question would do anyway. Same result, or -1 if it cannot be used. */
+static LONG query_ollama(void)
+{
+    LONG code, c, n = 0;
+
+    if (!*config.model) {
+        print("Ollama needs the name of a model: set MODEL in the settings.\n");
+        return -1;
+    }
+    show_note("Loading the model... ");
+    code = post_model("/api/generate");
+    show_note(NULL);
+    if (code && code != 200) {
+        if (read_body_line() > 0) server_error(received.t, code);
+        else Printf("The server refused to load the model (%ld).\n", code);
+        n = -1;
+    }
+    network_close();
+    if (code != 200) return n;
+
+    *think_values = 0;
+    if (post_model("/api/show") == 200 && skip_to("\"thinking\":{\"values\":[")) {
+        size_t len = 0;
+
+        while ((c = response_byte()) >= 0 && c != ']')
+            if (c != ' ' && len < sizeof think_values - 1) think_values[len++] = c;
+        think_values[len] = 0;
+    }
+    network_close();
+
+    /* The list of loaded models. The name may be followed by ":latest". */
+    if (network_open(config.host, config.port)) {
+        put_request_line("GET ", "/api/ps", "");
+        put("\r\n");
+        if (put_flush() && response_status() == 200 && skip_to("\"name\":\"")
+            && skip_to(config.model) && skip_to("\"context_length\":")) n = read_number();
+    }
+    network_close();
+    return n;
+}
+
+/* Sets `context`. FALSE, with a message, if the server cannot be used. */
+static BOOL query_server(void)
+{
+    LONG announced = config.provider == OLLAMA ? query_ollama() : query_llamacpp();
+
+    if (announced < 0) return FALSE;
+    if (network_error && !announced) {
+        print(network_error);
+        print("\n");
+        return FALSE;
+    }
+    /* Never more than the server has; 8192 if nobody knows. */
+    context = config.context;
+    if (!context || (announced && context > announced))
+        context = announced ? announced : 8192;
+    tools_set_limit(context);
+    return TRUE;
 }
 
 /* --- Conversation --- */
@@ -633,12 +754,30 @@ static LONG ask(const char *latin1)
     return status;
 }
 
+/* What Ollama will do with the level: it depends on the model. */
+static void show_ollama_level(void)
+{
+    BOOL off = config.thinking == THINK_OFF;
+
+    if (!*think_values || (!off && has_think_value(config_thinking_name()))) return;
+    if (!strcmp(think_values, "false")) print(" (this model cannot think)");
+    else if (off) {
+        if (!strstr(think_values, "false")) print(" (this model may think all the same)");
+    } else if (strstr(think_values, "true")) print(" (this model only has on and off)");
+    else {
+        print(" (not a level of this model, which has: ");
+        print(think_values);
+        print(")");
+    }
+}
+
 static void show_level(const char *title)
 {
     LONG budget = config_think_budget(context);
 
     Printf("%s%s", (LONG)title, (LONG)config_thinking_name());
-    if (budget) Printf(", up to %ld tokens", budget);
+    if (config.provider == OLLAMA) show_ollama_level();
+    else if (budget) Printf(", up to %ld tokens", budget);
     print("\n");
 }
 
@@ -658,6 +797,7 @@ static void show_confirm(const char *title)
 
 static void show_settings(void)
 {
+    Printf("Provider     %s\n", (LONG)config_provider_name());
     Printf("Endpoint     http://%s:%ld%s\n", (LONG)config.host, config.port, (LONG)config.path);
     show_model();
     Printf("Answers      up to %ld tokens\n", config_answer_limit(context));
@@ -687,7 +827,11 @@ static void command(char *s)
         if (*value) error = config_set("THINKING", value);
         if (!error) show_level("Thinking: ");
     } else if (same_word(s, "/model")) {
-        if (*value) error = config_set("MODEL", value);
+        char before[sizeof config.model];
+
+        strcpy(before, config.model);
+        if (*value && !(error = config_set("MODEL", value)) && config.provider == OLLAMA
+            && !query_server()) strcpy(config.model, before);
         if (!error) Printf("Model: %s\n",
                            (LONG)(*config.model ? config.model : "(chosen by the server)"));
     } else if (same_word(s, "/showthinking")) {
@@ -830,7 +974,6 @@ int main(void)
     else if (!(pool = CreatePool(MEMF_ANY, 16384, 8192)))
         print("Not enough memory.\n");
     else {
-        LONG announced;
         BOOL chat = !a[A_PROMPT] || !*(char *)a[A_PROMPT], has_network = network_available();
 
         has_python = found("Which >NIL: micropython");
@@ -838,19 +981,7 @@ int main(void)
         find_drawer();
         if (!find_guides(has_vbcc, has_python)) print("Not enough memory for the guides.\n");
         if (chat) show_logo(has_network);
-        announced = query_server();
-
-        if (network_error && !announced) {
-            print(network_error);
-            print("\n");
-        } else {
-            /* Never more than the server has; 8192 if nobody knows. */
-            context = config.context;
-            if (!context || (announced && context > announced))
-                context = announced ? announced : 8192;
-            tools_set_limit(context);
-            status = chat ? chat_loop() : ask((char *)a[A_PROMPT]);
-        }
+        if (query_server()) status = chat ? chat_loop() : ask((char *)a[A_PROMPT]);
         DeletePool(pool);
     }
     FreeArgs(ra);

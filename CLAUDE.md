@@ -67,6 +67,29 @@ modèle s'ils sont installés. Le `CLAUDE.md` du dossier parent décrit la machi
   fichier introuvable est alors traité par `List S:`).
   Avec WinUAE ouvert, la vitesse tient : environ 27 tokens/s reçus.
 
+## Services pris en charge
+
+Décision de l'utilisateur (26/12/2026) : llama.cpp, Ollama, les services au
+protocole d'OpenAI, et Claude avec son propre protocole. Étapes : 1. `PROVIDER` et
+Ollama (fait) ; 2. AmiSSL et clef API (clef dans un fichier à part, que `read`
+refuse d'ouvrir ; bibliothèque chargée seulement pour `https`) ; 3. protocole de
+Claude, dont le cache des consignes.
+
+- `PROVIDER = LLAMACPP` ou `OLLAMA` : les deux parlent le protocole d'OpenAI. Ce qui
+  est propre à chacun est dans `put_body`, `query_llamacpp` et `query_ollama`.
+- Ollama : `MODEL` obligatoire. Au démarrage, le modèle est chargé (`/api/generate`
+  sans question), puis son contexte est lu dans `/api/ps`. Il ne se règle que dans
+  Ollama (`num_ctx` d'un `Modelfile`), souvent 4 096 par défaut.
+- Réflexion avec Ollama : `reasoning_effort` avec le nom du niveau, sans limite en
+  tokens ; texte reçu dans `reasoning`. Les niveaux dépendent du modèle : ils sont
+  lus dans `/api/show` (`thinking.values`) et `/thinking` dit ce que le modèle en
+  fait. Pas encore essayé avec un modèle à niveaux, ni avec un qui ne réfléchit pas.
+- gemma4 e4b (8B, Q4_K_M, contexte 32k, MacBook Air M2, 100 % GPU), 26/12/2026 : sans
+  réflexion 9 cas sur 27, il écrit les commandes en texte au lieu d'appeler l'outil ;
+  avec réflexion 19 sur 20, 2 à 9 s par cas (`c_window` non terminé en 60 s, 6 cas
+  non passés). Réflexion indispensable pour ce modèle.
+- Essais : `tests/model_tools.py --url http://ADRESSE:11434 --ollama MODELE`.
+
 ## Organisation du code
 
 - `src/gurucode.c` : options, requête, lecture de la réponse, boucle d'agent.

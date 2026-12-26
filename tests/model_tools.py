@@ -156,6 +156,7 @@ def main():
     p.add_argument("--thinking", type=int, default=0, help="thinking limit in tokens, 0 for none")
     p.add_argument("--budget", type=float, default=60, help="maximum total time, in seconds")
     p.add_argument("--url", default="http://127.0.0.1:8081")
+    p.add_argument("--ollama", metavar="MODEL", help="the server is Ollama, with this model")
     o = p.parse_args()
     start, good, done, left = time.time(), 0, 0, []
     for name in o.cases or CASES:
@@ -167,7 +168,10 @@ def main():
                 "tools": TOOLS, "temperature": 0, "max_tokens": o.thinking + 400,
                 "reasoning_budget_tokens": o.thinking,
                 "chat_template_kwargs": {"enable_thinking": o.thinking > 0}}
-        if o.thinking:
+        if o.ollama:
+            for k in ("reasoning_budget_tokens", "chat_template_kwargs"): del body[k]
+            body.update(model=o.ollama, reasoning_effort="medium" if o.thinking else "none")
+        elif o.thinking:
             body["reasoning_budget_message"] = "\nI have thought enough. Final answer now."
         t = time.time()
         try:

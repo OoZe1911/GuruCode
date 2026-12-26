@@ -5,10 +5,14 @@
 
 enum thinking { THINK_OFF, THINK_LOW, THINK_MEDIUM, THINK_HIGH };
 
+/* Both speak the protocol of OpenAI, with their own additions. */
+enum provider { LLAMACPP, OLLAMA };
+
 struct config {
+    int provider;
     char host[64], path[64];                /* from ENDPOINT; path without final / */
     long port;
-    char model[64];                         /* empty: not sent */
+    char model[64];                         /* empty: not sent; required by Ollama */
     long context;                           /* 0: ask the server */
     int thinking;
     long think_tokens, answer_tokens;
@@ -29,6 +33,7 @@ const char *config_set(const char *name, const char *value);
 const char *config_line(char *line);
 
 const char *config_thinking_name(void);
+const char *config_provider_name(void);
 
 /* Thinking tokens allowed for this context size, 0 if thinking is off. */
 long config_think_budget(long context);
