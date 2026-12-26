@@ -8,7 +8,7 @@ l'utilisateur : rester simple, à l'opposé d'Amicode, jugé trop complexe.
 Projet créé le 24/12/2026. État (version 0.9, 26/12/2026) : conversation suivie
 avec oubli par blocs, boucle d'agent, réglages, et les quatre outils `read`,
 `write`, `edit` et `run`, avec confirmation ; MicroPython et vbcc signalés au
-modèle s'ils sont installés. Le `CLAUDE.md` du dossier parent décrit la machine cible
+modèle s'ils sont installés ; services llama.cpp et Ollama. Le `CLAUDE.md` du dossier parent décrit la machine cible
 (THEA1200, AmigaOS 3.2.3, RTG, 156 Mo) et les moyens de test ; il est chargé automatiquement.
 
 ## Cible
@@ -108,7 +108,17 @@ Claude, dont le cache des consignes.
   rappelle les quatre outils, dont `run` pour les commandes (cas `bad_tool`).
 - `tests/model_tools.py` tourne à température 0 : refaire un cas redonne en principe
   le même résultat.
-- Essais : `tests/model_tools.py --url http://ADRESSE:11434 --ollama MODELE`.
+- Essais : `tests/model_tools.py --url http://ADRESSE:11434 --ollama MODELE`. Seul le
+  premier appel du modèle est jugé. Un seul essai à la fois par serveur.
+- Sur l'Amiga : `GuruCode CONFIG ollama.conf` (gemma 4 12B du MacBook, sans réflexion ;
+  adresse du MacBook dans `ENDPOINT`, à corriger si elle change).
+- « The server does not answer » alors que `curl` y arrive depuis le Mac : macOS peut
+  bloquer l'accès de WinUAE au réseau local, à autoriser par l'utilisateur
+  (26/12/2026).
+- Étape 2, à commencer : l'utilisateur doit choisir le service d'essai (question posée
+  le 26/12/2026). Il tapera la clef lui-même dans son fichier : ne jamais l'afficher
+  ni l'enregistrer dans git. Modèle de code : `modssl.c` du portage MicroPython ; il
+  ne semble pas vérifier les certificats, à ne pas reproduire.
 
 ## Organisation du code
 
@@ -263,7 +273,7 @@ Claude, dont le cache des consignes.
   AmigaDOS : précisé dans `system_prompt`.
 - Vérifié sous WinUAE le 26/12/2026 (gemma, réflexion « medium ») : programme
   écrit, compilé et lancé ; programme fautif corrigé, recompilé et vérifié.
-  `tests/model_tools.py` compte 24 cas ; les 23 premiers réussis sans réflexion
+  `tests/model_tools.py` comptait alors 24 cas (28 le soir même) ; les 23 premiers réussis sans réflexion
   avant l'ajout de `window.c`, puis les 9 cas liés au C et au nouveau texte.
 - Fenêtres : gemma ne connaît pas l'API d'Intuition et invente des fonctions
   (`GraphicsOpen`...) ; les erreurs de `vc` ne suffisent pas à le remettre sur la
@@ -439,7 +449,8 @@ tampons en lisant un fichier de 13 Ko en trois fois (contexte de 6 000).
 
 ## Suite prévue (idées de l'utilisateur, 24/12/2026)
 
-- Fiche ARexx pour MicroPython.
+- Fiche ARexx pour MicroPython : attendre, l'utilisateur consulte d'abord sa
+  documentation et dira s'il faut une consigne.
 - Proposé par Claude, sans réponse à ce jour : essai sur THEA1200, où GuruCode
   n'a jamais tourné. Demander l'accord avant de déposer quoi que ce soit sur
   `USB-Fab`.
