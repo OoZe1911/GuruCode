@@ -48,6 +48,12 @@ s'il est installé. Le `CLAUDE.md` du dossier parent décrit la machine cible
   commandes (`ls`, `free`, `fs_info`, `ALL` oublié) : il est indispensable.
   Seul échec : après un fichier introuvable, le modèle s'arrête au lieu de
   chercher le bon nom. Format des appels toujours valide.
+- Qwen3.8 27B (Q3_K_S, contexte 32k, 63 couches sur la carte et 2 sur le
+  processeur), 26/12/2026 : 16 cas sur 16 sans réflexion, sans rien changer aux
+  consignes. Sous WinUAE, réflexion « medium » : script lu, corrigé et vérifié
+  sans erreur en 70 s environ. Lecture 20 tokens/s, écriture 10 à 12 : 40 à 50 s
+  avant la première réponse, le temps de lire les consignes (1 136 tokens avec la
+  question ; la suite est reprise du cache du serveur).
 - Avec 33 couches seulement sur la carte graphique, lecture à environ
   10 tokens/s : trop lent pour un agent.
 - Modèle entier sur la carte (99 couches, après redémarrage du Mac et avant
