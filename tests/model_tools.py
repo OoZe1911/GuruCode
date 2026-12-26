@@ -108,6 +108,11 @@ CASES = {
     call("read", path="S:Startup-Sequense"), result(NOT_FOUND)],
     lambda n, a: (n == "read" and a.get("path", "").lower() == "s:startup-sequence")
         or command(r"^\s*(list|dir)\s+\"?s:")(n, a)),
+ # The model took a command for a tool: GuruCode's answer must put it right.
+ "bad_tool": ([user("Combien de mémoire libre ai-je ?"), call("unknown"),
+    result("Error: this tool does not exist. The only tools are read, write, edit and run. "
+           "To launch a command or a program, call run with its command line.")],
+    command(r"^\s*avail\b")),
  "script": ([user("Calcule la somme des nombres premiers inférieurs à 1000.")],
     lambda n, a: n == "write" and re.match(r"t:.*\.py$", a.get("path", ""), re.I)
         and "print" in a.get("content", "")),

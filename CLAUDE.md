@@ -100,7 +100,8 @@ Claude, dont le cache des consignes.
   26 cas sur 27 sans réflexion, 129 s en tout. Seul échec, constant : `memory`, outil
   `avail` inventé ; llama.cpp avec le même modèle appelle bien `run`.
 - Défaut commun à plusieurs modèles : le nom d'une commande pris pour un outil (`vc`,
-  `micropython`, `avail`). GuruCode répond « this tool does not exist ».
+  `micropython`, `avail`). GuruCode répond que l'outil n'existe pas et
+  rappelle les quatre outils, dont `run` pour les commandes (cas `bad_tool`).
 - `tests/model_tools.py` tourne à température 0 : refaire un cas redonne en principe
   le même résultat.
 - Essais : `tests/model_tools.py --url http://ADRESSE:11434 --ollama MODELE`.

@@ -682,7 +682,10 @@ static BOOL dispatch(short tool, char *arguments, struct buffer *r)
         print(text);
     }
     print_escape(PLAIN_STYLE);
-    if (tool == UNKNOWN_TOOL) return tool_error(r, "this tool does not exist");
+    if (tool == UNKNOWN_TOOL)               /* often the name of a command */
+        return tool_error(r, "this tool does not exist")
+            && buffer_add_text(r, ". The only tools are read, write, edit and run. "
+                                  "To launch a command or a program, call run with its command line.");
     if (tool == TOOL_RUN) {
         if (!command || !*command) return tool_error(r, "command is missing");
         print("\n");
