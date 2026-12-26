@@ -164,6 +164,10 @@ static char *load_file(const char *path, LONG size, LONG *code)
 static const char not_found_hint[] =
     "The name may be misspelt. Call run now with List and the drawer, to find the right one.";
 
+/* Stops at a page break: the Autodocs have one before each function, so that
+   a function can be read alone in a very long file. */
+#define PAGE_BREAK 12
+
 static BOOL read_file(char *path, LONG first_line, struct buffer *r)
 {
     BPTR f;
@@ -193,6 +197,7 @@ static BOOL read_file(char *path, LONG first_line, struct buffer *r)
             r->n = 0;
             return tool_error(r, "binary file, not readable as text");
         }
+        if (c == PAGE_BREAK && line > first_line && r->n == line_end) break;
         ok = add_latin1(r, c);
         if (c == '\n') { line++; line_end = r->n; }
     }

@@ -1,0 +1,108 @@
+#include <string.h>
+#include <dos/dos.h>
+#include <dos/dosextens.h>
+#include <proto/exec.h>
+#include <proto/dos.h>
+#include "config.h"
+#include "guides.h"
+#include "text.h"
+
+#define DRAWER "PROGDIR:Guides"
+#define MAX_TEXT 4000                       /* bytes sent with every request */
+
+struct buffer guides;
+int guide_count;
+BOOL has_autodocs;
+
+static const char guides_prompt[] = "\nGuides, with their subject after the semicolon:\n";
+
+/* At the end, or the model forgets it. */
+static const char guides_rule[] =
+    "Before a task that matches the subject of a guide, first call read with the path "
+    "of this guide, then work from it.";
+
+/* How to use the Autodocs is in this guide: said here, it disturbed requests that
+   had nothing to do with C. Only their drawer is added to its subject. */
+#define AUTODOCS_GUIDE "autodocs.txt"
+
+/* Other files (icons, those of the emulator...) are ignored. */
+static BOOL usable(const char *name, BOOL has_c, BOOL has_python)
+{
+    const char *end = strrchr(name, '.');
+
+    if (!end || end == name) return FALSE;
+    if (same_word(name, AUTODOCS_GUIDE)) return has_autodocs;
+    if (same_word(end, ".c")) return has_c;
+    if (same_word(end, ".py")) return has_python;
+    return same_word(end, ".txt") || same_word(end, ".rexx");
+}
+
+/* Adds the first line of the guide, without its comment marks. */
+static BOOL add_subject(const char *path, BOOL autodocs)
+{
+    static const char marks[] = "/*#;\" \t\r\n";
+    char line[120], utf8[2 * sizeof line], *p = line;
+    char drawer[2 * sizeof config.autodocs];
+    BPTR f = Open((STRPTR)path, MODE_OLDFILE);
+    size_t n;
+
+    if (!f) return TRUE;
+    if (!FGets(f, (STRPTR)line, sizeof line - 1)) *line = 0;
+    Close(f);
+    while (*p && strchr(marks, *p)) p++;
+    n = strlen(p);
+    while (n && strchr(marks, p[n - 1])) p[--n] = 0;
+    latin1_to_utf8(p, utf8);
+    if (!buffer_add_text(&guides, utf8)) return FALSE;
+    if (!autodocs) return TRUE;
+    latin1_to_utf8(config.autodocs, drawer);
+    return buffer_add_text(&guides, ", in ") && buffer_add_text(&guides, drawer);
+}
+
+static BOOL list_guides(BOOL has_c, BOOL has_python)
+{
+    static struct FileInfoBlock fib __attribute__((aligned(4)));
+    BPTR lock = Lock((STRPTR)DRAWER, ACCESS_READ);
+    BOOL ok = TRUE;
+
+    if (!lock) return TRUE;
+    if (Examine(lock, &fib) && fib.fib_DirEntryType > 0)
+        while (ok && guides.n < MAX_TEXT && ExNext(lock, &fib)) {
+            const char *name = (const char *)fib.fib_FileName;
+            char path[sizeof DRAWER + sizeof fib.fib_FileName + 1];
+            char utf8[2 * sizeof path];
+
+            if (fib.fib_DirEntryType > 0 || !usable(name, has_c, has_python)) continue;
+            strcpy(path, DRAWER "/");
+            strcat(path, name);
+            latin1_to_utf8(path, utf8);
+            ok = (guide_count++ || buffer_add_text(&guides, guides_prompt))
+                && buffer_add_text(&guides, utf8) && buffer_add_text(&guides, " ; ")
+                && add_subject(path, same_word(name, AUTODOCS_GUIDE))
+                && buffer_add(&guides, '\n');
+        }
+    UnLock(lock);
+    return ok && (!guide_count || buffer_add_text(&guides, guides_rule));
+}
+
+static BOOL exists(const char *path)
+{
+    BPTR lock = Lock((STRPTR)path, ACCESS_READ);
+
+    if (lock) UnLock(lock);
+    return lock != 0;
+}
+
+BOOL find_guides(BOOL has_c, BOOL has_python)
+{
+    /* No "Please insert volume" window if an assign does not exist. */
+    struct Process *me = (struct Process *)FindTask(NULL);
+    APTR window = me->pr_WindowPtr;
+    BOOL ok;
+
+    me->pr_WindowPtr = (APTR)-1;
+    has_autodocs = has_c && exists(config.autodocs);
+    ok = buffer_add_text(&guides, "") && list_guides(has_c, has_python);
+    me->pr_WindowPtr = window;
+    return ok;
+}

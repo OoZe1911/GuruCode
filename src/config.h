@@ -16,6 +16,7 @@ struct config {
     int stats;
     int confirm;                            /* ask before changing a file */
     int confirm_run;                        /* ask before running a command */
+    char autodocs[128];                     /* drawer of the NDK documentation */
     int show_thinking;                      /* its text, not only "Thinking..." */
 };
 

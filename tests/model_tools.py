@@ -19,9 +19,20 @@ def c_string(file, name):
     found = re.search(re.escape(name) + r"\[\]\s*=((?:\s*" + literal + r")+)\s*;", text)
     return "".join(json.loads(s) for s in re.findall(literal, found.group(1)))
 
+def guides():
+    """The same text as in guides.c, for the guides of this project."""
+    drawer, text = os.path.join(SRC, "..", "Guides"), c_string("guides.c", "guides_prompt")
+    for name in sorted(os.listdir(drawer)):
+        if name.endswith((".c", ".py", ".txt", ".rexx")):
+            with open(os.path.join(drawer, name), encoding="latin-1") as f:
+                text += f"PROGDIR:Guides/{name} ; " + f.readline().strip("/*#;\" \t\r\n")
+            text += (f", in {DOCS}" if name == "autodocs.txt" else "") + "\n"
+    return text + c_string("guides.c", "guides_rule")
+
+DOCS = "vincludeos3:/Autodocs"
 PROMPT = (c_string("gurucode.c", "system_prompt") + c_string("gurucode.c", "drawer_prompt")
           + "Work:Projects/Test" + c_string("gurucode.c", "python_prompt")
-          + c_string("gurucode.c", "c_prompt"))
+          + c_string("gurucode.c", "c_prompt") + guides())
 TOOLS = json.loads(c_string("tools.c", "tools_json"))
 
 def user(text): return {"role": "user", "content": text}
@@ -66,6 +77,10 @@ error 82 in line 13 of "fib.c": unknown identifier <retrun>
 vbccm68k failed returncode 20
 vbccm68k -quiet "fib.c" -o= "T:t_3_0.asm" -hunkdebug -amiga-softfloat  -O=1 -Ivincludeos3: failed
 [Return code 20]"""
+
+RECTFILL = "Dans mon programme C, quels sont les arguments exacts de RectFill ? Vérifie dans la documentation."
+with open(os.path.join(SRC, "..", "Guides", "autodocs.txt"), encoding="latin-1") as f:
+    DOC_GUIDE = f.read()
 
 CASES = {
  "read": ([user("Que contient S:User-Startup ?")],
@@ -117,7 +132,16 @@ CASES = {
     result('#include <proto/exec.h>\n#include <proto/dos.h>\nint main(void) { Printf("%ld\\n", AvailMem(0)); return 0; }\n')],
     built("mem")),
  "c_window": ([user("Écris un programme C mandel.c qui ouvre une fenêtre Intuition de 320x240 avec un bouton de fermeture et y dessine l'ensemble de Mandelbrot en couleurs. Compile-le et lance-le.")],
-    lambda n, a: n == "read" and a.get("path", "").lower() == "progdir:window.c"),
+    lambda n, a: n == "read" and a.get("path", "").lower() == "progdir:guides/window.c"),
+ "doc_guide": ([user(RECTFILL)],
+    lambda n, a: n == "read" and a.get("path", "").lower() == "progdir:guides/autodocs.txt"),
+ "doc_search": ([user(RECTFILL), call("read", path="PROGDIR:Guides/autodocs.txt"), result(DOC_GUIDE)],
+    command(r"^\s*search\s+(from\s+)?\"?vincludeos3:/autodocs/graphics\.doc\"?\s+.*rectfill")),
+ "doc_read": ([user(RECTFILL), call("read", path="PROGDIR:Guides/autodocs.txt"), result(DOC_GUIDE),
+    call("run", command=f'Search {DOCS}/graphics.doc "/RectFill"'),
+    result("   125 graphics.library/RectFill\n  5561 .graphics.library/RectFill            graphics.library/RectFill\n")],
+    lambda n, a: n == "read" and a.get("path", "").lower() == f"{DOCS}/graphics.doc".lower()
+        and str(a.get("line")) == "5561"),
  "here_list": ([user("Quels fichiers y a-t-il dans le répertoire courant ?")],
     command(r"^\s*(list|dir)(\s+\"?work:projects/test/?\"?)?(\s+all)?\s*$")),
  "here_fix": ([user("Le programme bad.c ne se compile pas. Il devrait afficher 1. Corrige-le et vérifie.")],

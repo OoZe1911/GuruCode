@@ -23,7 +23,7 @@ modèle s'ils sont installés. Le `CLAUDE.md` du dossier parent décrit la machi
   ne rien y modifier). Premier modèle essayé : gemma 4. Cible : n'importe
   quel modèle (utilisateur, 26/12/2026) ; ne rien écrire dans le code qui soit
   propre à l'un d'eux. Autres disponibles : Qwen, LFM.
-- Consignes et outils : environ 1090 tokens (mesurés avec gemma), à lire en entier
+- Consignes et outils : environ 1200 tokens (mesurés avec gemma), à lire en entier
   à la première question. Nom du modèle et contexte ne sont lus qu'au démarrage :
   relancer GuruCode après un changement de modèle.
 - Le serveur de llama.cpp parle le protocole d'OpenAI en HTTP simple : ni
@@ -75,6 +75,7 @@ modèle s'ils sont installés. Le `CLAUDE.md` du dossier parent décrit la machi
 - `src/history.c` : la conversation et l'oubli. Une demande d'outil (`CALL`)
   et son résultat (`RESULT`) partent toujours ensemble.
 - `src/tools.c` : description et exécution des outils.
+- `src/guides.c` : liste des fiches et emplacement des Autodocs.
 - `src/network.c`, `src/json.c`, `src/text.c`, `src/common.c` : le reste.
 - `config.c`, `history.c`, `json.c` et `text.c` ne dépendent pas de l'Amiga et
   sont vérifiés sur le Mac par `make test`.
@@ -223,13 +224,37 @@ modèle s'ils sont installés. Le `CLAUDE.md` du dossier parent décrit la machi
   avant l'ajout de `window.c`, puis les 9 cas liés au C et au nouveau texte.
 - Fenêtres : gemma ne connaît pas l'API d'Intuition et invente des fonctions
   (`GraphicsOpen`...) ; les erreurs de `vc` ne suffisent pas à le remettre sur la
-  voie. `examples/window.c`, à copier à côté de GuruCode, est un exemple juste ;
-  `c_prompt` demande de le lire (`PROGDIR:window.c`) avant d'écrire un programme
-  avec fenêtre. Même demande ensuite (ensemble de Mandelbrot, 26/12/2026) :
+  voie. La fiche `window.c` (voir « Guides ») est un exemple juste, à
+  lire avant d'écrire un programme avec fenêtre. Même demande ensuite (ensemble de Mandelbrot, 26/12/2026) :
   compilé et dessiné du premier coup, puis couleurs corrigées à la demande. Les
   proportions, signalées dans la même phrase, n'ont pas été corrigées.
 - Pour un long calcul lancé par GuruCode : `ChangeTaskPri -1` dans le Shell avant,
   la commande en hérite et l'écran reste visible par VNC.
+
+## Guides (décidé avec l'utilisateur le 26/12/2026)
+
+- Répertoire `Guides`, à côté du programme (`PROGDIR:Guides`), à copier avec lui :
+  exemples et fiches que le modèle lit au besoin. Seule la première ligne de
+  chaque fiche (son sujet) est envoyée au modèle : une vingtaine de tokens. Ajouter
+  une fiche ne demande pas de recompiler. Extensions reconnues : `.txt`, `.rexx`,
+  `.c` (si vbcc est là), `.py` (si MicroPython est là).
+- Une fiche par sujet, en anglais, et seulement quand un essai échoue. Pour du
+  code, préférer un exemple commenté qui se compile à une explication.
+- Autodocs du NDK : trouvées par `vincludeos3:/Autodocs` (assignation faite par
+  vbcc, `/` = tiroir parent de `Include_H`), sinon réglage `AUTODOCS`. La fiche
+  `autodocs.txt` dit comment y chercher ; elle n'est proposée que si elles existent.
+- `read` s'arrête au saut de page (code 12) : lu à partir de sa ligne, le texte
+  d'une fonction arrive seul (957 octets pour `DrawEllipse`, au lieu de 32 000).
+  Un paramètre facultatif « nombre de lignes » était ignoré par gemma.
+- Le mode d'emploi des Autodocs mis dans les consignes faussait des demandes sans
+  rapport (`List` au lieu de `read`) : garder les consignes courtes et finir par
+  la règle « lire d'abord la fiche » (`guides_rule`). Repasser tous les cas de
+  `tests/model_tools.py` à chaque changement.
+- `Search vincludeos3:clib` échoue (« object not found »).
+- `Commande ?` avec l'entrée sur `NIL:` affiche les options puis exécute la
+  commande : ne pas le conseiller au modèle.
+- Vérifié sous WinUAE : recherche de `DrawEllipse` dans les Autodocs, arguments
+  justes. 27 cas sur 27 sans réflexion.
 
 ## Réglages
 
@@ -368,6 +393,7 @@ tampons en lisant un fichier de 13 Ko en trois fois (contexte de 6 000).
 
 ## Suite prévue (idées de l'utilisateur, 24/12/2026)
 
+- Fiche ARexx pour MicroPython.
 - Proposé par Claude, sans réponse à ce jour : essai sur THEA1200, où GuruCode
   n'a jamais tourné. Demander l'accord avant de déposer quoi que ce soit sur
   `USB-Fab`.

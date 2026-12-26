@@ -3,8 +3,12 @@
 #include <string.h>
 #include "config.h"
 
+/* vbcc makes this assign on the C headers of the NDK, wherever it is installed. */
+#define AUTODOCS_DEFAULT "vincludeos3:/Autodocs"
+
 struct config config = {
-    "127.0.0.1", "/v1", 8081, "", 0, THINK_MEDIUM, 2048, 4096, "", 0, 1, 1, 0
+    "127.0.0.1", "/v1", 8081, "", 0, THINK_MEDIUM, 2048, 4096, "", 0, 1, 1,
+    AUTODOCS_DEFAULT, 0
 };
 
 static const char *const levels[] = { "off", "low", "medium", "high" };
@@ -110,6 +114,9 @@ const char *config_set(const char *name, const char *value)
     if (same_word(name, "THINKING")) return set_thinking(value);
     if (same_word(name, "THINKTOKENS")) return set_number(&config.think_tokens, value, 64);
     if (same_word(name, "ANSWERTOKENS")) return set_number(&config.answer_tokens, value, 64);
+    if (same_word(name, "AUTODOCS"))
+        return set_text(config.autodocs, sizeof config.autodocs,
+                        same_word(value, "auto") ? AUTODOCS_DEFAULT : value);
     if (same_word(name, "TEMPERATURE")) return set_temperature(value);
     if (same_word(name, "STATS")) return set_switch(&config.stats, value);
     if (same_word(name, "SHOWTHINKING")) return set_switch(&config.show_thinking, value);

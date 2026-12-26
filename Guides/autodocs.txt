@@ -1,0 +1,30 @@
+# Look up an AmigaOS function: arguments, result, use (NDK Autodocs)
+
+The Autodocs document every function of AmigaOS, one file per library:
+intuition.doc (windows, screens), graphics.doc (drawing, colours), dos.doc
+(files), exec.doc (memory, messages), gadtools.doc (buttons, menus), asl.doc
+(file requesters), icon.doc, locale.doc, timer.doc...
+
+They are very long: never read one from its start. Go in two steps. If the
+Autodocs are in another drawer than vincludeos3:/Autodocs, change the path.
+
+1. Find the line, with the run tool. Put a / before the name:
+
+   Search vincludeos3:/Autodocs/graphics.doc "/WritePixel"
+
+   It may answer:
+     162 graphics.library/WritePixel
+     164 graphics.library/WritePixelLine8
+    7179 .graphics.library/WritePixel        graphics.library/WritePixel
+    7362 .graphics.library/WritePixelLine8   graphics.library/WritePixelLine8
+
+2. Take the number of the line with the exact name that starts with a dot
+   (here 7179), and read from it, with the read tool:
+
+   path = vincludeos3:/Autodocs/graphics.doc
+   line = 7179
+
+   It returns the text of this function alone.
+
+Names ending in Tags or without a final A (OpenWindowTags, ObtainBestPen) are
+described with the name in TagList or A (OpenWindowTagList, ObtainBestPenA).

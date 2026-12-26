@@ -10,6 +10,7 @@
 #include <proto/dos.h>
 #include "common.h"
 #include "config.h"
+#include "guides.h"
 #include "history.h"
 #include "json.h"
 #include "tools.h"
@@ -94,10 +95,7 @@ static const char c_prompt[] =
     "It accepts C99 and the standard library, not POSIX (no unistd.h, no fork). "
     "Prefer stdio.h. Only when AmigaOS functions are needed (windows, system), include "
     "proto/exec.h, proto/dos.h, proto/intuition.h...: the libraries open by themselves. "
-    "Before writing a program with a window or graphics, read the file "
-    "PROGDIR:window.c with the read tool: it is a working example, start from it. Never "
-    "invent an AmigaOS function; to check one:\n"
-    "Search vincludeos3:clib \"OpenWindow\" ; show its declaration\n"
+    "Never invent an AmigaOS function. "
     "If vc reports errors, correct the source with the edit tool and compile again.";
 static BOOL has_python, has_vbcc;
 
@@ -254,6 +252,7 @@ static void put_body(void)
     put_json(drawer);
     if (has_python) put_json(python_prompt);
     if (has_vbcc) put_json(c_prompt);
+    put_json(guides.t);
     put("\"}");
     for (m = history_first(); m; m = m->next) {
         if (m->role == USER) {
@@ -483,7 +482,7 @@ static ULONG density = 350;
 
 #define FIXED_BYTES (sizeof system_prompt + sizeof drawer_prompt + strlen(drawer) \
                      + (has_python ? sizeof python_prompt : 0) \
-                     + (has_vbcc ? sizeof c_prompt : 0) + tools_json_size)
+                     + (has_vbcc ? sizeof c_prompt : 0) + guides.n + tools_json_size)
 #define SENT_BYTES (history_bytes() + FIXED_BYTES)
 
 /* The server processes again everything after a cut. So we forget rarely but in
@@ -663,6 +662,8 @@ static void show_settings(void)
     show_confirm("Confirm      ");
     Printf("MicroPython  %s\n", (LONG)(has_python ? "found" : "not found"));
     Printf("vbcc         %s\n", (LONG)(has_vbcc ? "found" : "not found"));
+    Printf("Autodocs     %s\n", (LONG)(has_autodocs ? config.autodocs : "not found"));
+    Printf("Guides       %ld\n", (LONG)guide_count);
     Printf("Temperature  %s\n", (LONG)(*config.temperature ? config.temperature : "(chosen by the server)"));
 }
 
@@ -788,7 +789,9 @@ static void show_logo(BOOL has_network)
           " \\____|\\__,_|_|   \\__,_|\\____\\___/ \\__,_|\\___|   For " BUILD_CPU " and up\n\n");
     Printf("bsdsocket.library  %s\n", (LONG)(has_network ? "true" : "false"));
     Printf("MicroPython        %s\n", (LONG)(has_python ? "true" : "false"));
-    Printf("vbcc (C compiler)  %s\n\n", (LONG)(has_vbcc ? "true" : "false"));
+    Printf("vbcc (C compiler)  %s\n", (LONG)(has_vbcc ? "true" : "false"));
+    Printf("NDK Autodocs       %s\n", (LONG)(has_autodocs ? "true" : "false"));
+    Printf("Guides             %ld\n\n", (LONG)guide_count);
     Flush(Output());
 }
 
@@ -830,6 +833,7 @@ int main(void)
         has_python = found("Which >NIL: micropython");
         has_vbcc = found("Which >NIL: vc");
         find_drawer();
+        if (!find_guides(has_vbcc, has_python)) print("Not enough memory for the guides.\n");
         if (chat) show_logo(has_network);
         announced = query_server();
 

@@ -1,5 +1,6 @@
-/* A window with a close gadget and colours, for AmigaOS 3.
-   Compile: vc window.c -o window -lmieee -lauto -lamiga */
+/* Open a window (Intuition) with a close gadget, draw in it, use colours. */
+
+/* Compile: vc window.c -o window -lmieee -lauto -lamiga */
 #include <proto/exec.h>
 #include <proto/intuition.h>
 #include <proto/graphics.h>
