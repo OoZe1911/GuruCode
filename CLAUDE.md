@@ -93,7 +93,16 @@ Claude, dont le cache des consignes.
 - qwen3.5 (variante `doeringlouis09/qwen3.5-improved`, 7,6 Go, contexte 32k, même
   MacBook), 26/12/2026 : 24 cas sur 27 sans réflexion, environ 2 s par cas. Échecs :
   `here_c` (fichier mis dans `T:`), `c_build` (outil `vc` inventé), `c_window` (fiche
-  non lue).
+  non lue). Avec réflexion : 20 sur 26, 3 à 10 s par cas en général ; `here_c` non
+  compté (balises d'appel mal formées, Ollama répond par une erreur 500). Le
+  laisser sans réflexion.
+- gemma 4 12B (`gemma4:12b-it-qat`, Q4_0, contexte 32k, même MacBook), 26/12/2026 :
+  26 cas sur 27 sans réflexion, 129 s en tout. Seul échec, constant : `memory`, outil
+  `avail` inventé ; llama.cpp avec le même modèle appelle bien `run`.
+- Défaut commun à plusieurs modèles : le nom d'une commande pris pour un outil (`vc`,
+  `micropython`, `avail`). GuruCode répond « this tool does not exist ».
+- `tests/model_tools.py` tourne à température 0 : refaire un cas redonne en principe
+  le même résultat.
 - Essais : `tests/model_tools.py --url http://ADRESSE:11434 --ollama MODELE`.
 
 ## Organisation du code
