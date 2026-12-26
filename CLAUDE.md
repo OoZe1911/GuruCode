@@ -174,8 +174,10 @@ s'il est installé. Le `CLAUDE.md` du dossier parent décrit la machine cible
   par l'utilisateur dans la version 246 (`lib/libm_dbl/pow.c`) : `test_pow.py` et
   `test_gc.py` répondent `ALL OK` sous WinUAE. vamos ne suffit pas pour juger
   les calculs à virgule.
-- `time.ticks_ms()` et `ticks_us()` renvoient toujours 0 (non réalisés dans le
-  portage) : mesurer avec `time.time()`.
+- Version 247 (26/12/2026) : `ticks_ms()` et `ticks_us()` fonctionnent
+  (`ReadEClock()`), essayés sous WinUAE : 5 000 ms pour 5 s, `timer.device` bien
+  refermé après une erreur ou un Ctrl-C, mémoire rendue sur 20 lancements.
+  Avant cette version, ils renvoyaient toujours 0.
 
 ## Réglages
 
@@ -328,6 +330,11 @@ tampons en lisant un fichier de 13 Ko en trois fois (contexte de 6 000).
   à l'aveugle, aucune pause ajoutée.
   Si l'utilisateur se sert aussi de l'Amiga, regarder l'écran avant de taper :
   les frappes se mêlent aux siennes dans le Shell actif (arrivé le 25/12/2026).
+- Jamais de boucle sans fin ni de long calcul sans pause sur l'Amiga :
+  ScreenSharing n'obtient plus le processeur et l'écran est perdu (arrivé le
+  26/12/2026, l'utilisateur a dû faire `Break`). Borner chaque essai dans le temps.
+- L'historique de KingCON consomme de la mémoire à chaque texte affiché : pour
+  mesurer, envoyer la sortie des programmes vers `NIL:`.
 - Mise en route du relais VNC :
   1. Conditions : WinUAE lancé sur la configuration `A4000` (ScreenSharing
      démarre seul depuis `WBStartup`) et partage d'écran de macOS coupé, car
