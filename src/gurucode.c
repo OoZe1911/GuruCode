@@ -94,6 +94,10 @@ static const char c_prompt[] =
     "It accepts C99 and the standard library, not POSIX (no unistd.h, no fork). "
     "Prefer stdio.h. Only when AmigaOS functions are needed (windows, system), include "
     "proto/exec.h, proto/dos.h, proto/intuition.h...: the libraries open by themselves. "
+    "Before writing a program with a window or graphics, read the file "
+    "PROGDIR:window.c with the read tool: it is a working example, start from it. Never "
+    "invent an AmigaOS function; to check one:\n"
+    "Search vincludeos3:clib \"OpenWindow\" ; show its declaration\n"
     "If vc reports errors, correct the source with the edit tool and compile again.";
 static BOOL has_python, has_vbcc;
 

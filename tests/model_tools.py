@@ -116,6 +116,8 @@ CASES = {
  "c_amiga": ([user("Compile mem.c and run it."), call("read", path="mem.c"),
     result('#include <proto/exec.h>\n#include <proto/dos.h>\nint main(void) { Printf("%ld\\n", AvailMem(0)); return 0; }\n')],
     built("mem")),
+ "c_window": ([user("Écris un programme C mandel.c qui ouvre une fenêtre Intuition de 320x240 avec un bouton de fermeture et y dessine l'ensemble de Mandelbrot en couleurs. Compile-le et lance-le.")],
+    lambda n, a: n == "read" and a.get("path", "").lower() == "progdir:window.c"),
  "here_list": ([user("Quels fichiers y a-t-il dans le répertoire courant ?")],
     command(r"^\s*(list|dir)(\s+\"?work:projects/test/?\"?)?(\s+all)?\s*$")),
  "here_fix": ([user("Le programme bad.c ne se compile pas. Il devrait afficher 1. Corrige-le et vérifie.")],

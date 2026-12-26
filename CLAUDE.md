@@ -219,8 +219,17 @@ modèle s'ils sont installés. Le `CLAUDE.md` du dossier parent décrit la machi
   AmigaDOS : précisé dans `system_prompt`.
 - Vérifié sous WinUAE le 26/12/2026 (gemma, réflexion « medium ») : programme
   écrit, compilé et lancé ; programme fautif corrigé, recompilé et vérifié.
-  `tests/model_tools.py` compte 23 cas, tous réussis sans réflexion. Pas encore
-  essayé : faire écrire un programme qui ouvre une fenêtre.
+  `tests/model_tools.py` compte 24 cas ; les 23 premiers réussis sans réflexion
+  avant l'ajout de `window.c`, puis les 9 cas liés au C et au nouveau texte.
+- Fenêtres : gemma ne connaît pas l'API d'Intuition et invente des fonctions
+  (`GraphicsOpen`...) ; les erreurs de `vc` ne suffisent pas à le remettre sur la
+  voie. `examples/window.c`, à copier à côté de GuruCode, est un exemple juste ;
+  `c_prompt` demande de le lire (`PROGDIR:window.c`) avant d'écrire un programme
+  avec fenêtre. Même demande ensuite (ensemble de Mandelbrot, 26/12/2026) :
+  compilé et dessiné du premier coup, puis couleurs corrigées à la demande. Les
+  proportions, signalées dans la même phrase, n'ont pas été corrigées.
+- Pour un long calcul lancé par GuruCode : `ChangeTaskPri -1` dans le Shell avant,
+  la commande en hérite et l'écran reste visible par VNC.
 
 ## Réglages
 
