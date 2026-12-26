@@ -454,9 +454,12 @@ static BOOL receive_answer(void)
         t = json_string(t);
         thought = json_string(thought);
         if (thought && state == THINKING) show_thought(thought);
+        if (t && state != ANSWERING) while (*t == '\n') t++;
         if (t && *t) {
             if (state == THINKING) show_thinking(FALSE);
             show_note(NULL);
+            /* An empty line between what a tool answered and the model. */
+            if (state != ANSWERING && history_last()->role == RESULT) print("\n");
             state = ANSWERING;
             print(t);
             Flush(Output());

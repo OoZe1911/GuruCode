@@ -95,6 +95,19 @@ static BOOL add_number(struct buffer *r, ULONG n)
     return buffer_add_text(r, p);
 }
 
+/* What a tool answers must not look like the answer of the model. */
+#define CALL_STYLE "\x9B" "33m"            /* bold is unreadable in narrow fonts */
+#define RESULT_STYLE "\x9B" "34m"
+
+static void print_result(const char *text)
+{
+    print_escape(RESULT_STYLE);
+    print("  ");
+    print(text);
+    print_escape(PLAIN_STYLE);
+    print("\n");
+}
+
 /* Gives the AmigaDOS message to the model and displays it. */
 static BOOL dos_error(struct buffer *r, LONG code)
 {
@@ -119,9 +132,7 @@ static BOOL tool_error(struct buffer *r, const char *message)
 /* Tells the user and the model that all went well. */
 static BOOL done(struct buffer *r, const char *message)
 {
-    print("  ");
-    print(message);
-    print("\n");
+    print_result(message);
     return buffer_add_text(r, message);
 }
 
@@ -251,7 +262,10 @@ static LONG show_lines(const char *sign, const char *style, const char *p, LONG 
         }
     }
     if (n <= max) return 0;
-    Printf("  ... %ld more lines\n", n - max);
+    print_escape(RESULT_STYLE);
+    Printf("  ... %ld more lines", n - max);
+    print_escape(PLAIN_STYLE);
+    print("\n");
     return n - max;
 }
 
@@ -567,13 +581,18 @@ static BOOL read_output(BPTR f, struct buffer *r)
         if (!(data = mem_alloc(n))) return FALSE;
         Seek(f, 0, OFFSET_BEGINNING);
         i = Read(f, data, n);
-        show_lines("  ", "", data, i > 0 ? i : 0, PREVIEW_LINES);
+        show_lines("  ", RESULT_STYLE, data, i > 0 ? i : 0, PREVIEW_LINES);
         for (p = data; ok && i > 0; i--, p++) if (*p) ok = add_latin1(r, *p);
         mem_free(data, n);
         if (ok && r->n && r->t[r->n - 1] != '\n') ok = buffer_add(r, '\n');
     } else ok = buffer_add_text(r, "[No output]\n");
     if (ok && size > n) ok = buffer_add_text(r, "[Output cut here, it was too long]\n");
-    if (code > 0) Printf("  return code %ld\n", code);
+    if (code > 0) {
+        print_escape(RESULT_STYLE);
+        Printf("  return code %ld", code);
+        print_escape(PLAIN_STYLE);
+        print("\n");
+    }
     return ok && buffer_add_text(r, "[Return code ")
         && (code < 0 ? buffer_add_text(r, "unknown") : add_number(r, code))
         && buffer_add_text(r, "]");
@@ -627,7 +646,7 @@ static BOOL run_command(char *command, struct buffer *r)
         DeleteFile((STRPTR)name);
         if (ok && stopped) ok = buffer_add_text(r, "\n[Interrupted by the user]");
     } else if (stopped) {
-        print("  The command is still running.\n");
+        print_result("The command is still running.");
         ok = buffer_add_text(r, "The user stopped waiting. The command is still running.");
     } else ok = dos_error(r, IoErr());
     /* Raise it again: the agent must stop too. */
@@ -646,6 +665,7 @@ static BOOL dispatch(short tool, char *arguments, struct buffer *r)
     char *old = json_member(arguments, "old_text");
     char *new = json_member(arguments, "new_text");
     char *command = json_member(arguments, "command");
+    const char *text;
     LONG first_line = line ? atol(*line == '"' ? line + 1 : line) : 1;
 
     path = json_string(path);
@@ -653,19 +673,22 @@ static BOOL dispatch(short tool, char *arguments, struct buffer *r)
     old = json_string(old);
     new = json_string(new);
     command = json_string(command);
+    text = tool == TOOL_RUN ? command : path;
+    print_escape(CALL_STYLE);
     print("* ");
     print(tool_name(tool));
+    if (text) {
+        print(" ");
+        print(text);
+    }
+    print_escape(PLAIN_STYLE);
     if (tool == UNKNOWN_TOOL) return tool_error(r, "this tool does not exist");
     if (tool == TOOL_RUN) {
         if (!command || !*command) return tool_error(r, "command is missing");
-        print(" ");
-        print(command);
         print("\n");
         return run_command(to_latin1(command), r);
     }
     if (!path || !*path) return tool_error(r, "path is missing");
-    print(" ");
-    print(path);
     to_latin1(path);
     if (tool == TOOL_WRITE)
         return content ? write_file(path, content, r) : tool_error(r, "content is missing");

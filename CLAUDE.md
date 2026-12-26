@@ -282,6 +282,9 @@ fichier arrête le programme avec le numéro de ligne.
   s'efface (`show_note`) : « Prefilling... » (lecture de la demande, 40 s et plus
   avec un gros modèle ; mot choisi avec l'utilisateur), « Thinking... », puis
   « Calling a tool... » pendant qu'il écrit l'appel, long pour un fichier.
+- Appel d'outil en bleu (`CALL_STYLE`), son résultat en gris foncé
+  (`RESULT_STYLE`), puis une ligne vide avant la réponse du modèle (demande de
+  l'utilisateur, 26/12/2026). Le gras est illisible avec sa police étroite.
 - Aperçu des fichiers : lignes
   retirées en bleu (33), ajoutées en blanc (32), couleurs présentes même sur un
   Workbench à 4 couleurs ; vérifié dans KingCON.
