@@ -170,8 +170,10 @@ s'il est installé. Le `CLAUDE.md` du dossier parent décrit la machine cible
   échoue (il passe sous vamos) : `x**0.5` n'est exact que pour 634 carrés sur
   4 095, somme des nombres premiers sous 1 000 fausse (77 390). Cause : le `pow()` de
   libnix se trompe du dernier chiffre, même avec FPCR = 0. `sqrt()` et le
-  `lib/libm_dbl/pow.c` de MicroPython donnent 4 095 sur 4 095. Signalé à
-  l'utilisateur, à corriger de son côté.
+  `lib/libm_dbl/pow.c` de MicroPython donnent 4 095 sur 4 095. Corrigé
+  par l'utilisateur dans la version 246 (`lib/libm_dbl/pow.c`) : `test_pow.py` et
+  `test_gc.py` répondent `ALL OK` sous WinUAE. vamos ne suffit pas pour juger
+  les calculs à virgule.
 - `time.ticks_ms()` et `ticks_us()` renvoient toujours 0 (non réalisés dans le
   portage) : mesurer avec `time.time()`.
 
