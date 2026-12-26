@@ -211,7 +211,11 @@ fichier arrête le programme avec le numéro de ligne.
   italique gris foncé (`3;34m`), coupé par défaut (décision de l'utilisateur,
   25/12/2026) ; sinon « Thinking... » s'affiche puis s'efface. Jamais écrit dans
   un fichier.
-- « Thinking... » est lui aussi en italique gris. Aperçu des fichiers : lignes
+- Pendant l'attente, une mention en italique gris dit ce que fait le modèle, puis
+  s'efface (`show_note`) : « Prefilling... » (lecture de la demande, 40 s et plus
+  avec un gros modèle ; mot choisi avec l'utilisateur), « Thinking... », puis
+  « Calling a tool... » pendant qu'il écrit l'appel, long pour un fichier.
+- Aperçu des fichiers : lignes
   retirées en bleu (33), ajoutées en blanc (32), couleurs présentes même sur un
   Workbench à 4 couleurs ; vérifié dans KingCON.
 - Console : chaque écriture rogne le bord penché du dernier caractère en

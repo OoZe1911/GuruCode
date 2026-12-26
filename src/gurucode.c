@@ -109,6 +109,26 @@ static int call_count;
 /* Italics too: a Workbench with four colours has no dark grey. */
 #define THINKING_STYLE "\x9B" "3;34m"
 
+/* What the model is doing, until something replaces it. NULL erases it. */
+static void show_note(const char *text)
+{
+    static const char *shown;
+
+    if (!console || text == shown) return;
+    if (shown) print_escape("\r\x9B" "K");
+    if ((shown = text)) {
+        print_escape(THINKING_STYLE);
+        print_escape(text);
+        print_escape(PLAIN_STYLE);
+    }
+    Flush(Output());
+}
+
+/* The space keeps the slanted edge of the last letter. */
+static const char prefilling[] = "Prefilling... ";    /* reading what we sent */
+static const char thinking[] = "Thinking... ";
+static const char calling[] = "Calling a tool... ";   /* long if it writes a file */
+
 static BOOL thinking_shown, line_open;     /* as text; unfinished line */
 
 static void show_thinking(BOOL start)
@@ -117,15 +137,12 @@ static void show_thinking(BOOL start)
     if (start) {
         thinking_shown = config.show_thinking;
         line_open = FALSE;
-        print_escape(THINKING_STYLE);
-        if (!thinking_shown) {
-            print_escape("Thinking... ");
-            print_escape(PLAIN_STYLE);
-        }
+        show_note(thinking_shown ? NULL : thinking);
+        if (thinking_shown) print_escape(THINKING_STYLE);
     } else if (thinking_shown) {
         print_escape(PLAIN_STYLE);
         if (line_open) print("\n");
-    } else print_escape("\r\x9B" "K");
+    } else show_note(NULL);
     Flush(Output());
 }
 
@@ -372,9 +389,12 @@ static BOOL receive_answer(void)
 {
     enum { WAITING, THINKING, ANSWERING } state = WAITING;
     BOOL done = FALSE, cut = FALSE;
-    LONG code = response_status();
+    LONG code;
     int r;
 
+    show_note(prefilling);
+    code = response_status();
+    if (code != 200) show_note(NULL);
     if (code < 0) return FALSE;
     while ((r = read_body_line()) > 0) {
         char *l = received.t, *choice, *delta, *t, *tool_calls, *thought;
@@ -390,6 +410,7 @@ static BOOL receive_answer(void)
         if (json_member(l, "error")) {
             if (state == THINKING) show_thinking(FALSE);
             else if (state == ANSWERING) print("\n");
+            show_note(NULL);
             server_error(l, 0);
             return FALSE;
         }
@@ -408,6 +429,8 @@ static BOOL receive_answer(void)
             show_thinking(TRUE);
         }
         tool_calls = json_member(delta, "tool_calls");
+        if (tool_calls && *tool_calls == '[' && state != ANSWERING
+            && !(state == THINKING && thinking_shown)) show_note(calling);
         t = json_member(delta, "content");
         if (tool_calls && !receive_calls(tool_calls)) { r = -1; break; }
         t = json_string(t);
@@ -415,6 +438,7 @@ static BOOL receive_answer(void)
         if (thought && state == THINKING) show_thought(thought);
         if (t && *t) {
             if (state == THINKING) show_thinking(FALSE);
+            show_note(NULL);
             state = ANSWERING;
             print(t);
             Flush(Output());
@@ -422,6 +446,7 @@ static BOOL receive_answer(void)
         }
     }
     if (state == THINKING) show_thinking(FALSE);
+    show_note(NULL);
     if (state == ANSWERING) print("\n");
     if (r < 0) print("Not enough memory to read the answer.\n");
     else if (network_error) return FALSE;
