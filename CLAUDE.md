@@ -199,6 +199,17 @@ s'il est installé. Le `CLAUDE.md` du dossier parent décrit la machine cible
   refermé après une erreur ou un Ctrl-C, mémoire rendue sur 20 lancements.
   Avant cette version, ils renvoyaient toujours 0.
 
+## Compilateur C sur l'Amiga (vbcc)
+
+- Installé par l'utilisateur sous WinUAE le 26/12/2026 : vbcc 0.9h (mars 2022)
+  dans `System:Utils/vbcc`, NDK 3.2 R4 dans `System:Utils/NDK32` (archive sans
+  tiroir principal ni installateur). Assignations dans `S:User-Startup`.
+- La commande est `vc`, pas `vbcc` : `vc hello.c -o hello`. Vérifié avec la pile
+  de 4 096 octets : C99 (`for (int i...`), et en-têtes du NDK avec `-lamiga`.
+- Depuis GuruCode, `vc` est trouvé. Sans consigne, gemma oublie `-o` (le résultat
+  s'appelle `a.out`), lance un programme inexistant par `Run >NIL:` et annonce un
+  succès : des consignes propres au C sont nécessaires.
+
 ## Réglages
 
 Fichier `GuruCode.conf`, à côté du programme (`PROGDIR:`), une ligne
@@ -336,8 +347,7 @@ tampons en lisant un fichier de 13 Ko en trois fois (contexte de 6 000).
 
 ## Suite prévue (idées de l'utilisateur, 24/12/2026)
 
-- Installer un compilateur C sur l'Amiga (à choisir ; vbcc à étudier en premier,
-  rien n'est vérifié), pour que le modèle écrive du C et le compile sur place.
+- Consignes pour que le modèle écrive du C et le compile sur place avec `vc`.
 - Proposé par Claude, sans réponse à ce jour : essai sur THEA1200, où GuruCode
   n'a jamais tourné. Demander l'accord avant de déposer quoi que ce soit sur
   `USB-Fab`.
