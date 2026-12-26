@@ -256,15 +256,13 @@ static void drop_typed_ahead(void)
 {
     BPTR in = Input();
     char c[32];
-    BOOL dropped = FALSE;
 
     if (!IsInteractive(in)) return;
     Flush(Output());
     Flush(in);
     SetMode(in, 1);
-    while (WaitForChar(in, 1) && Read(in, c, sizeof c) > 0) dropped = TRUE;
+    while (WaitForChar(in, 1) && Read(in, c, sizeof c) > 0) ;
     SetMode(in, 0);
-    if (dropped) print("  (what was typed before this question is ignored)\n");
 }
 
 /* Asks the user. `flag` is the setting that "Always" turns off, `what` its
