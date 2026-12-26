@@ -283,9 +283,9 @@ static void put_body(void)
     put("],\"tools\":");
     put(tools_json);
     if (config.provider == OLLAMA) {
-        /* It has no limit in tokens. For a model that only knows yes or no, any
-           level means yes. */
-        if (!budget || strstr(think_values, "true") || has_think_value(config_thinking_name())) {
+        /* It has no limit in tokens, and adapts a level the model does not have.
+           Some models follow the levels without telling so. */
+        if (strcmp(think_values, "false")) {
             put(",\"reasoning_effort\":\"");
             put(budget ? config_thinking_name() : "none");
             put("\"");

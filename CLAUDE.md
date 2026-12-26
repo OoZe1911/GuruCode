@@ -83,11 +83,17 @@ Claude, dont le cache des consignes.
 - Réflexion avec Ollama : `reasoning_effort` avec le nom du niveau, sans limite en
   tokens ; texte reçu dans `reasoning`. Les niveaux dépendent du modèle : ils sont
   lus dans `/api/show` (`thinking.values`) et `/thinking` dit ce que le modèle en
-  fait. Pas encore essayé avec un modèle à niveaux, ni avec un qui ne réfléchit pas.
+  fait. Certains modèles n'annoncent rien et suivent pourtant les niveaux (qwen3.5) :
+  le niveau est envoyé dans tous les cas, sauf si le modèle dit ne pas réfléchir.
+  Pas encore essayé : modèle qui annonce des niveaux, modèle qui ne réfléchit pas.
 - gemma4 e4b (8B, Q4_K_M, contexte 32k, MacBook Air M2, 100 % GPU), 26/12/2026 : sans
   réflexion 9 cas sur 27, il écrit les commandes en texte au lieu d'appeler l'outil ;
   avec réflexion 19 sur 20, 2 à 9 s par cas (`c_window` non terminé en 60 s, 6 cas
   non passés). Réflexion indispensable pour ce modèle.
+- qwen3.5 (variante `doeringlouis09/qwen3.5-improved`, 7,6 Go, contexte 32k, même
+  MacBook), 26/12/2026 : 24 cas sur 27 sans réflexion, environ 2 s par cas. Échecs :
+  `here_c` (fichier mis dans `T:`), `c_build` (outil `vc` inventé), `c_window` (fiche
+  non lue).
 - Essais : `tests/model_tools.py --url http://ADRESSE:11434 --ollama MODELE`.
 
 ## Organisation du code
