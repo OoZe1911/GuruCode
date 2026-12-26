@@ -115,6 +115,11 @@ s'il est installé. Le `CLAUDE.md` du dossier parent décrit la machine cible
   des codes de commande, des fins de ligne Windows et des octets 0x80 à 0xFF).
 - Un refus arrête le travail et rend la main : sinon gemma essaie aussitôt un
   autre moyen. « Always » vaut pour la session (`/confirm on` pour revenir).
+- Ce qui a été tapé avant une demande de confirmation est ignoré, avec un message
+  (`drop_typed_ahead`, demandé par l'utilisateur le 26/12/2026) : un `y` tapé
+  pendant une longue attente validait une commande jamais lue. KingCON suspend
+  l'affichage tant qu'une ligne est commencée : vider la sortie avant d'écarter
+  les touches. Sans effet si l'entrée vient d'un fichier.
 - `pr_WindowPtr` vaut -1 pendant un outil : pas de fenêtre « Please insert
   volume » pour un volume inventé par le modèle.
 - Description de `edit` : avec `old` / `new`, gemma recopiait les lignes

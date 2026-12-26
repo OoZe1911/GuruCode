@@ -250,6 +250,23 @@ static LONG show_lines(const char *sign, const char *style, const char *p, LONG 
     return n - max;
 }
 
+/* What was typed before a question cannot be its answer. The console holds our
+   output while a line is being typed: the first Flush waits for its Return. */
+static void drop_typed_ahead(void)
+{
+    BPTR in = Input();
+    char c[32];
+    BOOL dropped = FALSE;
+
+    if (!IsInteractive(in)) return;
+    Flush(Output());
+    Flush(in);
+    SetMode(in, 1);
+    while (WaitForChar(in, 1) && Read(in, c, sizeof c) > 0) dropped = TRUE;
+    SetMode(in, 0);
+    if (dropped) print("  (what was typed before this question is ignored)\n");
+}
+
 /* Asks the user. `flag` is the setting that "Always" turns off, `what` its
    name on screen. Returns the letter typed: y, n, or v if `view`. */
 static char ask_user(int *flag, const char *what, BOOL view)
@@ -257,6 +274,7 @@ static char ask_user(int *flag, const char *what, BOOL view)
     char line[80];
 
     if (!*flag) return 'y';
+    drop_typed_ahead();
     for (;;) {
         print(view ? "Yes / No / Always / View all? " : "Yes / No / Always? ");
         Flush(Output());
