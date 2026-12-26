@@ -145,8 +145,8 @@ s'il est installé. Le `CLAUDE.md` du dossier parent décrit la machine cible
   deux confirmations. `-c` est évité, à cause des guillemets d'AmigaDOS.
 - Constaté le 25/12/2026 sur la version compilée ce jour-là : `x**0.5` est
   inexact (`961**0.5` = 30.999998), `math.sqrt` est juste. Un calcul de nombres
-  premiers était faux sans aucune erreur (78 147 au lieu de 76 127) ; les
-  consignes préviennent le modèle, résultats justes depuis.
+  premiers était faux sans aucune erreur (78 147 au lieu de 76 127) ; corrigé
+  depuis dans le portage (voir plus bas).
 - Cause trouvée le 25/12/2026 : ouvrir `mathieeesingbas` ou `mathieeesingtrans`
   (fait par libnix) met le registre FPCR du processeur flottant à 0x40, simple
   précision, pour tout le programme ; même `pow()` en double est alors calculé en
@@ -161,6 +161,13 @@ s'il est installé. Le `CLAUDE.md` du dossier parent décrit la machine cible
   mémoire est maintenant examinée de 2 en 2. `alloca` décalait aussi la pile.
   Vérifié sous WinUAE avec le tas de 128 Ko, sans perte de vitesse mesurable.
   Avant la version 244, ne pas se fier aux résultats de MicroPython.
+- Décision de l'utilisateur (26/12/2026) : GuruCode ne compense pas les limites
+  de MicroPython ; tout souci lui est remonté et c'est lui qui le corrige et
+  recompile. Les mises en garde sur les nombres à virgule ont donc été retirées
+  des consignes.
+- La version 244 calcule en simple précision (`MICROPY_FLOAT_IMPL_FLOAT`) :
+  environ 7 chiffres justes, `math.pi` à 10 décimales donne 3.1415928000. Passage
+  en double précision prévu par l'utilisateur.
 
 ## Réglages
 
@@ -184,6 +191,9 @@ fichier arrête le programme avec le numéro de ligne.
   italique gris foncé (`3;34m`), coupé par défaut (décision de l'utilisateur,
   25/12/2026) ; sinon « Thinking... » s'affiche puis s'efface. Jamais écrit dans
   un fichier.
+- « Thinking... » est lui aussi en italique gris. Aperçu des fichiers : lignes
+  retirées en bleu (33), ajoutées en blanc (32), couleurs présentes même sur un
+  Workbench à 4 couleurs ; vérifié dans KingCON.
 - Console : chaque écriture rogne le bord penché du dernier caractère en
   italique. Le texte est donc envoyé par mots entiers, coupé après une espace.
   Les couleurs 30 à 37 sont celles du Workbench (30 et 35 illisibles sur son fond

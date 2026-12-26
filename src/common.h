@@ -17,6 +17,7 @@ BOOL buffer_add_text(struct buffer *b, const char *p); /* p may be empty */
 
 extern BOOL console;                        /* output goes to a window */
 void print(const char *utf8);
+#define PLAIN_STYLE "\x9B" "0m"
 void print_escape(const char *p);               /* console escape sequence */
 
 #endif

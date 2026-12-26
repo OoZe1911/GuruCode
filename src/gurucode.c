@@ -80,8 +80,7 @@ static const char python_prompt[] =
     "micropython T:temp.py ; run a script\n"
     "micropython -m 1024 T:temp.py ; same, with 1024 KB of memory instead of 128\n"
     "It has the usual small modules (math, re, json, os, time, random, struct), "
-    "not the whole Python library. Floats have only 7 digits and x**0.5 is not "
-    "exact: prefer integers, test i*i <= n for divisors, use math.sqrt for roots.";
+    "not the whole Python library.";
 static BOOL has_python;
 
 static const char help_text[] =
@@ -109,7 +108,6 @@ static int call_count;
 
 /* Italics too: a Workbench with four colours has no dark grey. */
 #define THINKING_STYLE "\x9B" "3;34m"
-#define PLAIN_STYLE "\x9B" "0m"
 
 static BOOL thinking_shown, line_open;     /* as text; unfinished line */
 
@@ -119,7 +117,11 @@ static void show_thinking(BOOL start)
     if (start) {
         thinking_shown = config.show_thinking;
         line_open = FALSE;
-        print_escape(thinking_shown ? THINKING_STYLE : "Thinking...");
+        print_escape(THINKING_STYLE);
+        if (!thinking_shown) {
+            print_escape("Thinking... ");
+            print_escape(PLAIN_STYLE);
+        }
     } else if (thinking_shown) {
         print_escape(PLAIN_STYLE);
         if (line_open) print("\n");

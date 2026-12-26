@@ -220,7 +220,11 @@ static BOOL read_file(char *path, LONG first_line, struct buffer *r)
 
 /* Shows ISO 8859-1 text, exactly what the file holds or will hold, with a sign
    before each line. Returns the number of lines left out. */
-static LONG show_lines(const char *sign, const char *p, LONG len, LONG max)
+/* Pens 2 and 3 exist even on a Workbench with four colours. */
+#define REMOVED_STYLE "\x9B" "33m"
+#define ADDED_STYLE "\x9B" "32m"
+
+static LONG show_lines(const char *sign, const char *style, const char *p, LONG len, LONG max)
 {
     const char *end = p + len;
     BPTR out = Output();
@@ -230,10 +234,16 @@ static LONG show_lines(const char *sign, const char *p, LONG len, LONG max)
         BOOL shown = n++ < max;
         unsigned char c = 0;
 
-        if (shown) print(sign);
+        if (shown) {
+            print_escape(style);
+            print(sign);
+        }
         while (p < end && (c = *p++) != '\n')
             if (shown && (c >= 0xA0 || (c >= 0x20 && c < 0x7F) || c == '\t')) FPutC(out, c);
-        if (shown) FPutC(out, '\n');
+        if (shown) {
+            print_escape(PLAIN_STYLE);
+            FPutC(out, '\n');
+        }
     }
     if (n <= max) return 0;
     Printf("  ... %ld more lines\n", n - max);
@@ -272,13 +282,13 @@ static char ask_user(int *flag, const char *what, BOOL view)
 /* Shows the change, both sides in ISO 8859-1, and asks. TRUE to go on. */
 static BOOL confirm(const char *old, LONG old_len, const char *new, LONG new_len)
 {
-    LONG hidden = show_lines("- ", old, old_len, PREVIEW_LINES)
-                + show_lines("+ ", new, new_len, PREVIEW_LINES);
+    LONG hidden = show_lines("- ", REMOVED_STYLE, old, old_len, PREVIEW_LINES)
+                + show_lines("+ ", ADDED_STYLE, new, new_len, PREVIEW_LINES);
     char c;
 
     while ((c = ask_user(&config.confirm, "files", hidden != 0)) == 'v') {
-        show_lines("- ", old, old_len, 0x7FFFFFFF);
-        show_lines("+ ", new, new_len, 0x7FFFFFFF);
+        show_lines("- ", REMOVED_STYLE, old, old_len, 0x7FFFFFFF);
+        show_lines("+ ", ADDED_STYLE, new, new_len, 0x7FFFFFFF);
     }
     return c == 'y';
 }
@@ -536,7 +546,7 @@ static BOOL read_output(BPTR f, struct buffer *r)
         if (!(data = mem_alloc(n))) return FALSE;
         Seek(f, 0, OFFSET_BEGINNING);
         i = Read(f, data, n);
-        show_lines("  ", data, i > 0 ? i : 0, PREVIEW_LINES);
+        show_lines("  ", "", data, i > 0 ? i : 0, PREVIEW_LINES);
         for (p = data; ok && i > 0; i--, p++) if (*p) ok = add_latin1(r, *p);
         mem_free(data, n);
         if (ok && r->n && r->t[r->n - 1] != '\n') ok = buffer_add(r, '\n');
