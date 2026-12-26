@@ -20,8 +20,12 @@ s'il est installé. Le `CLAUDE.md` du dossier parent décrit la machine cible
 ## Modèle de langage
 
 - Modèles locaux servis par llama.cpp sur le Mac (`/Volumes/Gros disque/llama`,
-  ne rien y modifier). Premier modèle visé : gemma 4. Autres disponibles :
-  Qwen, LFM.
+  ne rien y modifier). Premier modèle essayé : gemma 4. Cible : n'importe
+  quel modèle (utilisateur, 26/12/2026) ; ne rien écrire dans le code qui soit
+  propre à l'un d'eux. Autres disponibles : Qwen, LFM.
+- Consignes et outils : environ 880 tokens (mesurés avec gemma), à lire en entier
+  à la première question. Nom du modèle et contexte ne sont lus qu'au démarrage :
+  relancer GuruCode après un changement de modèle.
 - Le serveur de llama.cpp parle le protocole d'OpenAI en HTTP simple : ni
   chiffrement ni clef d'accès pour la première version. AmiSSL ne servira que
   pour viser plus tard un service distant.
@@ -70,7 +74,7 @@ s'il est installé. Le `CLAUDE.md` du dossier parent décrit la machine cible
 - Un résultat d'outil est limité à un quart du contexte environ ; au-delà, le
   modèle est invité à relire avec `line=N`.
 - La réflexion du modèle n'est jamais gardée.
-- Langue (décision de l'utilisateur, 24/12/2026) : commandes (`/new`, `/quit`,
+- Langue (décision de l'utilisateur, 24/12/2026) : commandes (`/new`, `/quit` ou `/exit`,
   `/help`), options et textes à l'écran en anglais, comme Pi, OpenCode ou
   Claude Code ; textes destinés au modèle en anglais aussi, avec la consigne de
   répondre dans la langue de l'utilisateur. Code entièrement en anglais (noms et

@@ -91,7 +91,7 @@ static const char help_text[] =
     "/confirm [on|off]  show or set asking before files change and commands run\n"
     "/settings          show the current settings\n"
     "/help              show this list\n"
-    "/quit              leave GuruCode (or Ctrl-\\)\n"
+    "/quit, /exit       leave GuruCode (or Ctrl-\\)\n"
     "Ctrl-C interrupts an answer.\n";
 
 static LONG context;                        /* of the model, in tokens */
@@ -620,7 +620,7 @@ static void show_settings(void)
     Printf("Temperature  %s\n", (LONG)(*config.temperature ? config.temperature : "(chosen by the server)"));
 }
 
-/* A line starting with /, except /quit. */
+/* A line starting with /, except /quit and /exit. */
 static void command(char *s)
 {
     char *value = s;
@@ -678,7 +678,7 @@ static LONG chat_loop(void)
         if (!interactive) Printf("%s\n", (LONG)s);  /* questions read from a file */
         if (!*s) continue;
         if (*s != '/') status = ask(s);
-        else if (same_word(s, "/quit")) return status;
+        else if (same_word(s, "/quit") || same_word(s, "/exit")) return status;
         else command(s);
     }
     print("\n");
