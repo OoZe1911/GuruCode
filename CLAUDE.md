@@ -54,6 +54,11 @@ s'il est installé. Le `CLAUDE.md` du dossier parent décrit la machine cible
   sans erreur en 70 s environ. Lecture 20 tokens/s, écriture 10 à 12 : 40 à 50 s
   avant la première réponse, le temps de lire les consignes (1 136 tokens avec la
   question ; la suite est reprise du cache du serveur).
+- LFM3 1.7B (Q8_0), 26/12/2026 : 10 cas sur 16 sans réflexion (13 s), 11 sur 15
+  avec réflexion de 512 tokens (`no_tool` non passé). Format des appels toujours
+  valide ; commandes simples justes, mais erreurs dès qu'il faut deux étapes ou
+  choisir l'emplacement d'un fichier. Trop petit pour ce travail : ne pas adapter
+  les consignes pour lui.
 - Avec 33 couches seulement sur la carte graphique, lecture à environ
   10 tokens/s : trop lent pour un agent.
 - Modèle entier sur la carte (99 couches, après redémarrage du Mac et avant
