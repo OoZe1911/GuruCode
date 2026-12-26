@@ -99,6 +99,10 @@ Claude, dont le cache des consignes.
 - gemma 4 12B (`gemma4:12b-it-qat`, Q4_0, contexte 32k, même MacBook), 26/12/2026 :
   26 cas sur 27 sans réflexion, 129 s en tout. Seul échec, constant : `memory`, outil
   `avail` inventé ; llama.cpp avec le même modèle appelle bien `run`.
+- MiMo (`mimo-v2.6:9b`, Qwen 3.5 9B distillé par Xiaomi, contexte 32k, même MacBook),
+  26/12/2026 : 16 cas sur 28 sans réflexion, 18 sur 28 avec. Habitudes d'Unix (`&&`,
+  `ls`, `<<EOF`, `/tmp`) et plusieurs appels à la fois. Moins bon que gemma 4 12B et
+  que qwen3.5 : ne pas adapter les consignes pour lui.
 - Défaut commun à plusieurs modèles : le nom d'une commande pris pour un outil (`vc`,
   `micropython`, `avail`). GuruCode répond que l'outil n'existe pas et
   rappelle les quatre outils, dont `run` pour les commandes (cas `bad_tool`).
