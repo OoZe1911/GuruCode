@@ -5,7 +5,8 @@
 
 enum thinking { THINK_OFF, THINK_LOW, THINK_MEDIUM, THINK_HIGH };
 
-/* All speak the protocol of OpenAI, the first two with their own additions. */
+/* The first two speak Chat Completions, the older protocol of OpenAI, with their
+   own additions. OPENAI uses Responses: its models only think there with tools. */
 enum provider { LLAMACPP, OLLAMA, OPENAI };
 
 struct config {

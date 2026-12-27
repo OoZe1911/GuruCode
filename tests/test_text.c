@@ -160,6 +160,11 @@ int main(void)
     history_forget(0);
     check("etapes d'un echange passe", summary(), "U1M[U2");
     history_clear();
+    history_add(USER, "1"); history_add(THOUGHT, "t"); history_add(CALL, "a");
+    history_add(RESULT, "A"); history_add(THOUGHT, "u"); history_add(MODEL, "m");
+    history_remove_thoughts();
+    check("thoughts removed", summary(), "U1AaRAMm");
+    history_clear();
     check("complet", json_is_complete(" {\"a\":\"}\",\"b\":[1]} ") ? "oui" : "non", "oui");
     check("incomplet", json_is_complete("{\"a\":\"b}") || json_is_complete("{\"a\":[1}") || json_is_complete("") ? "oui" : "non", "non");
     check("memoire", mem_used || history_bytes() ? "fuite" : "", "");

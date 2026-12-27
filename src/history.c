@@ -66,6 +66,15 @@ void history_remove_last(void)
     remove_message(l);
 }
 
+void history_remove_thoughts(void)
+{
+    struct message **l = &head;
+
+    while (*l)
+        if ((*l)->role == THOUGHT) remove_message(l);
+        else l = &(*l)->next;
+}
+
 void history_clear(void) { while (head) remove_message(&head); }
 
 /* True if we can cut between `before` and `m` without separating a call from its

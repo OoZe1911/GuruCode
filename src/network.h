@@ -25,6 +25,7 @@ void network_end(void);                      /* before leaving the program */
 void count_begin(void);
 LONG count_end(void);
 void put(const char *text);
+void put_part(const char *text, LONG n);
 void put_number(LONG n);
 void put_json(const char *utf8);           /* contents of a JSON string */
 BOOL put_flush(void);                        /* flushes the buffer; FALSE on failure */

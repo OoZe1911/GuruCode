@@ -74,7 +74,7 @@ protocole d'OpenAI, et Claude avec son propre protocole. Étapes : 1. `PROVIDER`
 Ollama (fait) ; 2. AmiSSL et clef API (fait avec OpenAI) ; 3. protocole de
 Claude, dont le cache des consignes.
 
-- `PROVIDER = LLAMACPP`, `OLLAMA` ou `OPENAI` : tous parlent le protocole d'OpenAI. Ce qui
+- `PROVIDER = LLAMACPP`, `OLLAMA` ou `OPENAI` : les deux premiers parlent `chat/completions`, l'ancien protocole d'OpenAI. Ce qui
   est propre à chacun est dans `put_body`, `query_llamacpp` et `query_ollama`.
 - Ollama : `MODEL` obligatoire. Au démarrage, le modèle est chargé (`/api/generate`
   sans question), puis son contexte est lu dans `/api/ps`. Il ne se règle que dans
@@ -119,9 +119,19 @@ Claude, dont le cache des consignes.
   `run` réussies ; les consignes sont reprises du cache d'OpenAI (32 à 112 tokens
   nouveaux par étape sur 1 300 à 1 400). Première étape 8,7 s, ouverture HTTPS
   comprise, puis 1,3 s environ : la connexion est gardée (`network_keep`).
-- `gpt-6-luna` refuse la réflexion avec des outils dans `/v1/chat/completions`
-  (erreur 400) : `THINKING = OFF`. Pour l'avoir, il faudrait le protocole
-  `/v1/responses`, pas encore écrit.
+- `OPENAI` parle le protocole `/v1/responses` (`put_responses_body`, `receive_event`) :
+  dans `/v1/chat/completions`, `gpt-6-luna` et `gpt-6.2-sol` refusent la réflexion avec
+  des outils (erreur 400), et `gpt-6.2-sol` refuse aussi `THINKING = OFF`. Les autres
+  services au protocole d'OpenAI n'ont donc pas encore de `PROVIDER`.
+- La réflexion revient chiffrée et doit être renvoyée avec les résultats d'outils :
+  messages `THOUGHT`, retirés à la fin de chaque demande. Son résumé n'est demandé que
+  si `SHOWTHINKING` est à `ON` ; le modèle peut ne rien résumer.
+- `gpt-6.2-sol`, réflexion `low`, 27/12/2026 : horloge à aiguilles en C écrite et
+  compilée du premier coup après lecture de `window.c`, 24 s en 4 étapes sans compter les
+  outils ; lancée, elle marche. Le cache d'OpenAI ne sert pas à chaque étape. Mémoire :
+  37 Ko au plus. `gpt-6-luna` en `medium` : calcul par MicroPython juste.
+- `/model` ne fait qu'afficher ou changer le nom : la liste des modèles du service
+  n'est pas demandée.
 - Contexte de `gpt-6-luna` : 1,05 million de tokens d'après la documentation, que le
   service n'annonce pas ; 65 536 par défaut dans GuruCode, pour le coût et la durée d'envoi.
 - Clef (`src/key.c`) : `KEYFILE`, `PROGDIR:GuruCode.key` par défaut, refusé par les
@@ -150,7 +160,7 @@ Claude, dont le cache des consignes.
   densité (tokens par octet) est mesurée à chaque réponse.
 - Un résultat d'outil est limité à un quart du contexte environ ; au-delà, le
   modèle est invité à relire avec `line=N`.
-- La réflexion du modèle n'est jamais gardée.
+- La réflexion du modèle n'est jamais gardée, sauf chez OpenAI le temps d'une demande.
 - Langue (décision de l'utilisateur, 24/12/2026) : commandes (`/new`, `/quit` ou `/exit`,
   `/help`), options et textes à l'écran en anglais, comme Pi, OpenCode ou
   Claude Code ; textes destinés au modèle en anglais aussi, avec la consigne de

@@ -146,6 +146,8 @@ LONG count_end(void) { counting = FALSE; return byte_count; }
 
 void put(const char *p) { while (*p) put_byte(*p++); }
 
+void put_part(const char *p, LONG n) { while (n-- > 0) put_byte(*p++); }
+
 void put_number(LONG n)
 {
     char t[12], *p = t + sizeof t - 1;

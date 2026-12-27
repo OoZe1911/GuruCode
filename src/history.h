@@ -3,8 +3,10 @@
 #define HISTORY_H
 
 /* CALL: a tool call from the model, `text` holds its arguments (JSON).
-   RESULT: what the tool returned, linked to its call by `number`. */
-enum role { USER, MODEL, CALL, RESULT };
+   RESULT: what the tool returned, linked to its call by `number`.
+   THOUGHT: encrypted thinking that the service wants back with the results of
+   the calls that follow it, one item per line. */
+enum role { USER, MODEL, CALL, RESULT, THOUGHT };
 
 struct message {
     struct message *next;
@@ -23,6 +25,7 @@ struct message *history_last(void);
 /* NULL if out of memory. */
 struct message *history_add(enum role role, const char *text);
 void history_remove_last(void);
+void history_remove_thoughts(void);
 void history_clear(void);
 
 /* Forgets the oldest part in one go, until the size drops below `target` bytes
