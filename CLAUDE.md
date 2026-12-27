@@ -309,6 +309,20 @@ Claude, dont le cache des consignes.
 - Vérifié sous WinUAE : recherche de `DrawEllipse` dans les Autodocs, arguments
   justes. 27 cas sur 27 sans réflexion.
 
+- Fiche `lha.txt` (27/12/2026, LhA 2.15 dans `C:`). Sans elle, gemma 12B : 1 demande
+  sur 5 avec réflexion ; sans réflexion, une mauvaise archive annoncée comme un succès
+  (action oubliée, LhA semble alors prendre la première lettre du mot suivant). Une
+  ligne dans les consignes : 2 sur 5 pour 70 tokens. Avec la fiche : cas `lha_*`
+  tous réussis, avec et sans réflexion, et vérifié sous WinUAE.
+- Pièges de LhA : l'action juste après `lha` (`lha a -r -N`) ; `l` n'affiche pas les
+  tiroirs, `v` si ; un seul fichier s'extrait par `#?Nom`, le nom seul n'extrait rien
+  et LhA dit pourtant « Operation successful ».
+- Décision de l'utilisateur (27/12/2026) : GuruCode doit offrir ses outils même sans
+  MicroPython. Proposé : outil en C si AmigaOS n'a rien d'équivalent, sinon une fiche.
+  Prochaine étape : outil `fetch` en C (HTTP, puis HTTPS avec AmiSSL).
+- Défaut connu : des restes de codes de la console (`K`, ` p27m`) apparaissent dans la
+  sortie des commandes ; seul l'octet 0x9B est retiré, pas la suite du code.
+
 ## Réglages
 
 Fichier `GuruCode.conf`, à côté du programme (`PROGDIR:`), une ligne

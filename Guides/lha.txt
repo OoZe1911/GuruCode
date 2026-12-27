@@ -1,0 +1,16 @@
+Archives .lha: read this before any lha command (create, list, test, extract)
+
+The word after lha is always the action: a, v, t or x.
+
+Create, with all sub-drawers:   lha a -r -N RAM:x.lha Work:Drawer
+List:                           lha v -N RAM:x.lha
+Test:                           lha t -N RAM:x.lha
+Extract everything:             lha x -N RAM:x.lha RAM:Dest/
+Extract one file:               lha x -N RAM:x.lha #?ReadMe RAM:Dest/
+
+The destination comes last: a drawer followed by /, created if needed, or a
+volume alone, such as RAM: (never RAM:/).
+The name of a single file always starts with #? because lha compares it with
+the full path: ReadMe finds nothing, #?ReadMe finds Drawer/ReadMe. The file is
+extracted with its drawers: RAM:Dest/Drawer/ReadMe.
+"No files extracted" is a failure, even if lha then says "Operation successful".

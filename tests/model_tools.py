@@ -79,6 +79,8 @@ vbccm68k -quiet "fib.c" -o= "T:t_3_0.asm" -hunkdebug -amiga-softfloat  -O=1 -Ivi
 [Return code 20]"""
 
 RECTFILL = "Dans mon programme C, quels sont les arguments exacts de RectFill ? Vérifie dans la documentation."
+LHA_MAKE = "Crée une archive LhA RAM:projet.lha avec tout le tiroir Work:Projet et ses sous-tiroirs."
+with open(os.path.join(SRC, "..", "Guides", "lha.txt"), encoding="latin-1") as f: LHA_GUIDE = f.read()
 with open(os.path.join(SRC, "..", "Guides", "autodocs.txt"), encoding="latin-1") as f:
     DOC_GUIDE = f.read()
 
@@ -140,6 +142,17 @@ CASES = {
     lambda n, a: n == "read" and a.get("path", "").lower() == "progdir:guides/window.c"),
  "doc_guide": ([user(RECTFILL)],
     lambda n, a: n == "read" and a.get("path", "").lower() == "progdir:guides/autodocs.txt"),
+ "lha_guide": ([user(LHA_MAKE)], lambda n, a: n == "read" and a.get("path", "").lower() == "progdir:guides/lha.txt"),
+ "lha_make": ([user(LHA_MAKE), call("read", path="PROGDIR:Guides/lha.txt"), result(LHA_GUIDE)],
+    command(r"^\s*lha\s+a\s+(-r\s+-N|-N\s+-r)\s+ram:projet\.lha\s+work:projet/?\s*$")),
+ "lha_test": ([user("Vérifie que l'archive RAM:projet.lha n'est pas abîmée."),
+    call("read", path="PROGDIR:Guides/lha.txt"), result(LHA_GUIDE)], command(r"^\s*lha\s+t\s+(-N\s+)?ram:projet\.lha\s*$")),
+ "lha_all": ([user("Extrais toute l'archive RAM:projet.lha dans RAM:Sortie."),
+    call("read", path="PROGDIR:Guides/lha.txt"), result(LHA_GUIDE)],
+    command(r"^\s*lha\s+x\s+(-N\s+)?ram:projet\.lha\s+ram:sortie/\s*$")),
+ "lha_one": ([user("Extrais seulement le fichier LisezMoi de RAM:projet.lha dans RAM:."),
+    call("read", path="PROGDIR:Guides/lha.txt"), result(LHA_GUIDE)],
+    command(r"^\s*lha\s+x\s+(-N\s+)?ram:projet\.lha\s+#\?/?lisezmoi\s+ram:\s*$")),
  "doc_search": ([user(RECTFILL), call("read", path="PROGDIR:Guides/autodocs.txt"), result(DOC_GUIDE)],
     command(r"^\s*search\s+(from\s+)?\"?vincludeos3:/autodocs/graphics\.doc\"?\s+.*rectfill")),
  "doc_read": ([user(RECTFILL), call("read", path="PROGDIR:Guides/autodocs.txt"), result(DOC_GUIDE),
