@@ -8,7 +8,7 @@
 
 struct config config = {
     LLAMACPP, "127.0.0.1", "/v1", 8081, "", 0, THINK_MEDIUM, 2048, 4096, "", 0, 1, 1, 1,
-    AUTODOCS_DEFAULT, 0, 0, "PROGDIR:GuruCode.key"
+    AUTODOCS_DEFAULT, 0, 0, ""
 };
 
 static const char *const providers[] = { "llamacpp", "ollama", "openai", "claude" };

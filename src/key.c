@@ -35,6 +35,7 @@ BOOL is_key_file(const char *path)
     BOOL same;
 
     if (n >= 4 && same_word(path + n - 4, ".key")) return TRUE;
+    if (!*config.key_file) return FALSE;
     a = Lock((STRPTR)config.key_file, ACCESS_READ);
     b = Lock((STRPTR)path, ACCESS_READ);
     same = a && b && SameLock(a, b) == LOCK_SAME;

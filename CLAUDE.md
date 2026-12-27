@@ -135,8 +135,8 @@ Claude, dont le cache des consignes (fait).
 - Contexte de `gpt-6-luna` : 1,05 million de tokens d'après la documentation, que le
   service n'annonce pas ; 65 536 par défaut dans GuruCode, pour le coût et la durée d'envoi.
 - `PROVIDER = CLAUDE` (27/12/2026) : protocole Messages d'Anthropic
-  (`put_claude_body`, `receive_claude`), réglages dans `claude.conf`, clef dans
-  `GuruCode.anthropic.key`, `anthropic-version: 2026-10-21`. Règle du service : chaque
+  (`put_claude_body`, `receive_claude`), réglages dans `claude.conf`,
+  `anthropic-version: 2026-10-21`. Règle du service : chaque
   bloc de réflexion est signé et n'est valable que si rien n'a changé avant lui
   (consignes, outils, messages) ; sinon erreur 400 (Opus 5.6). D'où : les blocs vont dans
   l'historique dans l'ordre reçu, texte et identifiants d'appel compris ; toute la
@@ -153,8 +153,9 @@ Claude, dont le cache des consignes (fait).
   reines avec réflexion renvoyée) réussis. Ordre des blocs, réflexion masquée, refus,
   réponse coupée et oubli : vérifiés avec un faux service local sur le Mac, qui
   contrôlait les signatures. OpenAI et gemma revérifiés ensuite, Ollama non.
-- Clef (`src/key.c`) : `KEYFILE`, `PROGDIR:GuruCode.key` par défaut. Tout fichier en
-  `.key` est refusé par les outils sur fichiers ; la clef chargée et tout mot de 20
+- Clef (`src/key.c`) : chemin donné par `KEYFILE`, sans nom imposé ni valeur par
+  défaut (décision de l'utilisateur, 27/12/2026). Ce fichier et tout fichier en `.key` sont
+  refusés par les outils sur fichiers ; la clef chargée et tout mot de 20
   caractères ou plus en `sk-` sont masqués dans les résultats d'outils. Essayer cette protection
   avec une fausse clef et le modèle local, jamais avec la vraie. L'utilisateur la tape
   lui-même dans son fichier : ne jamais l'afficher ni l'enregistrer dans git. Modèle de code : `modssl.c` du portage MicroPython ; il

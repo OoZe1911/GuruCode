@@ -1024,6 +1024,7 @@ static LONG query_service(void)
     if (!*config.model) print("This service needs the name of a model: set MODEL in the settings.\n");
     else if (!config.tls) print("ENDPOINT must start with https://, to protect your key.\n");
     else if (!has_tls) print("https needs AmiSSL 6.1 or later, which is not installed.\n");
+    else if (!*config.key_file) print("This service needs your key: set KEYFILE to the path of the file that holds it.\n");
     else if ((error = key_load())) Printf("%s: %s.\n", (LONG)config.key_file, (LONG)error);
     else return 0;
     return -1;

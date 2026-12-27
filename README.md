@@ -84,18 +84,20 @@ the model and the size of its context are read from the server.
 **Ollama:** `MODEL` is required, and the default context of Ollama is often too
 small. At least 16384 tokens (`num_ctx`) are advised.
 
-**Claude and OpenAI:** put your key alone on the first line of a file beside the
-program, named `GuruCode.anthropic.key` for Claude or `GuruCode.key` for OpenAI,
-then use the settings of that service:
+**Claude and OpenAI:** put your key alone on the first line of a file, with any
+name you like. Write its path after `KEYFILE` in the settings of that service,
+then use them:
 
 ```
 GuruCode CONFIG claude.conf
 GuruCode CONFIG openai.conf
 ```
 
-`/model list` shows the models you can use. Every request is paid for, so set a spending limit on your account. The key is
-only sent over HTTPS, with the certificate of the server checked. The file tools
-refuse to open any `.key` file, and the key is masked in the results of the other
+`/model list` shows the models you can use. Every request is paid for, so set a
+spending limit on your account.
+
+The key is only sent over HTTPS, with the certificate of the server checked. The
+file tools refuse to open the file of `KEYFILE` and any `.key` file, and the key is masked in the results of the other
 tools. This lowers the risk but cannot remove it: use a key made for GuruCode
 only.
 
