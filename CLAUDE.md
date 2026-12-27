@@ -130,8 +130,8 @@ Claude, dont le cache des consignes.
   compilée du premier coup après lecture de `window.c`, 24 s en 4 étapes sans compter les
   outils ; lancée, elle marche. Le cache d'OpenAI ne sert pas à chaque étape. Mémoire :
   37 Ko au plus. `gpt-6-luna` en `medium` : calcul par MicroPython juste.
-- `/model` ne fait qu'afficher ou changer le nom : la liste des modèles du service
-  n'est pas demandée.
+- `/model list [texte]` (27/12/2026) : liste demandée au service (`/v1/models`), filtrée
+  sans tenir compte des majuscules, affichée au fil de l'eau sans être gardée.
 - Contexte de `gpt-6-luna` : 1,05 million de tokens d'après la documentation, que le
   service n'annonce pas ; 65 536 par défaut dans GuruCode, pour le coût et la durée d'envoi.
 - Clef (`src/key.c`) : `KEYFILE`, `PROGDIR:GuruCode.key` par défaut, refusé par les

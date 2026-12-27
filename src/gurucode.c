@@ -8,6 +8,7 @@
 #include <dos/rdargs.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
+#include <proto/utility.h>
 #include "common.h"
 #include "config.h"
 #include "guides.h"
@@ -105,6 +106,7 @@ static const char help_text[] =
     "/new               start a new conversation\n"
     "/thinking [level]  show or set thinking: off, low, medium, high (or /effort)\n"
     "/model [name]      show or set the model name\n"
+    "/model list [text] list the models of the server, or those with this text\n"
     "/showthinking [on|off]  show or hide what the model thinks\n"
     "/confirm [on|off]  show or set asking before files, commands, internet\n"
     "/settings          show the current settings\n"
@@ -694,25 +696,36 @@ static LONG read_number(void)
     return n;
 }
 
+/* Asks for this address. Returns the HTTP code, 0 without an answer. */
+static LONG get(const char *path, const char *end)
+{
+    LONG code;
+
+    do {
+        if (!network_open(config.host, config.port, config.tls)) return 0;
+        put_request_line("GET ", path, end);
+        put("\r\n");
+        if (put_flush() && (code = response_status()) > 0) return code;
+        network_close();                    /* maybe a kept connection, now closed */
+    } while (network_reused && !interrupted);
+    return 0;
+}
+
 /* The size of the context, or 0 if the server does not tell. Sets model_name. */
 static LONG query_llamacpp(void)
 {
     LONG c, n = 0;
     size_t len = 0;
 
-    if (network_open(config.host, config.port, config.tls)) {
-        put_request_line("GET ", "/props", "");
-        put("\r\n");
-        if (put_flush() && response_status() == 200 && skip_to("\"n_ctx\":")) {
-            n = read_number();
-            if (skip_to("\"model_path\":") && skip_to("\"")) {
-                /* The file name only, without its drawers and its ".gguf". */
-                while ((c = response_byte()) >= 0 && c != '"')
-                    if (c == '/' || c == '\\') len = 0;
-                    else if (len < sizeof model_name - 1) model_name[len++] = c;
-                if (len > 5 && !strncmp(model_name + len - 5, ".gguf", 5)) len -= 5;
-                model_name[len] = 0;
-            }
+    if (get("/props", "") == 200 && skip_to("\"n_ctx\":")) {
+        n = read_number();
+        if (skip_to("\"model_path\":") && skip_to("\"")) {
+            /* The file name only, without its drawers and its ".gguf". */
+            while ((c = response_byte()) >= 0 && c != '"')
+                if (c == '/' || c == '\\') len = 0;
+                else if (len < sizeof model_name - 1) model_name[len++] = c;
+            if (len > 5 && !strncmp(model_name + len - 5, ".gguf", 5)) len -= 5;
+            model_name[len] = 0;
         }
     }
     network_close();
@@ -775,12 +788,8 @@ static LONG query_ollama(void)
     network_close();
 
     /* The list of loaded models. The name may be followed by ":latest". */
-    if (network_open(config.host, config.port, config.tls)) {
-        put_request_line("GET ", "/api/ps", "");
-        put("\r\n");
-        if (put_flush() && response_status() == 200 && skip_to("\"name\":\"")
-            && skip_to(config.model) && skip_to("\"context_length\":")) n = read_number();
-    }
+    if (get("/api/ps", "") == 200 && skip_to("\"name\":\"")
+        && skip_to(config.model) && skip_to("\"context_length\":")) n = read_number();
     network_close();
     return n;
 }
@@ -1041,6 +1050,50 @@ static void show_settings(void)
 }
 
 /* A line starting with /, except /quit and /exit. */
+static BOOL contains(const char *name, const char *text)
+{
+    size_t i;
+
+    for (; *name; name++) {
+        for (i = 0; text[i] && ToLower(name[i]) == ToLower(text[i]); i++) ;
+        if (!text[i]) return TRUE;
+    }
+    return !*text;
+}
+
+/* The three servers answer in the same way. The list is not kept in memory. */
+static void list_models(const char *text)
+{
+    char name[sizeof config.model];
+    LONG code, c, total = 0, shown = 0;
+
+    SetSignal(0, SIGBREAKF_CTRL_C);
+    show_note("Asking the server... ");
+    code = get(config.path, "/models");
+    show_note(NULL);
+    if (code == 200) {
+        while (skip_to("\"id\"") && skip_to("\"")) {
+            size_t len = 0;
+
+            while ((c = response_byte()) >= 0 && c != '"')
+                if (len < sizeof name - 1) name[len++] = c;
+            name[len] = 0;
+            if (c < 0) break;
+            total++;
+            if (!contains(name, text)) continue;
+            shown++;
+            print("  ");
+            print(name);
+            print("\n");
+        }
+        if (!network_error) Printf("%ld of %ld models.\n", shown, total);
+    } else if (code && read_error_body()) server_error(received.t, code);
+    else if (!network_error) Printf("The server refused the request (%ld).\n", code);
+    if (network_error) Printf("%s\n", (LONG)network_error);
+    if (code == 200 && config.tls) network_keep();
+    else network_close();
+}
+
 static void command(char *s)
 {
     char *value = s;
@@ -1056,6 +1109,9 @@ static void command(char *s)
     } else if (same_word(s, "/thinking") || same_word(s, "/effort")) {
         if (*value) error = config_set("THINKING", value);
         if (!error) show_level("Thinking: ");
+    } else if (same_word(s, "/model") && (same_word(value, "list") || !Strnicmp(value, "list ", 5))) {
+        for (value += 4; *value == ' '; value++) ;
+        list_models(value);
     } else if (same_word(s, "/model")) {
         char before[sizeof config.model];
 
