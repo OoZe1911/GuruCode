@@ -183,6 +183,7 @@ settings file:
 | Command | Effect |
 |---|---|
 | `/new` | start a new conversation |
+| `/compact [advice]` | replace the conversation with a summary written by the model, to free the context. You can say what to keep: `/compact keep the file names` |
 | `/thinking [off\|low\|medium\|high]` | show or set thinking |
 | `/showthinking [on\|off]` | show or hide what the model thinks |
 | `/model [name]` | show or set the model |

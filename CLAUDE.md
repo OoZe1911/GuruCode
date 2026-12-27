@@ -181,6 +181,13 @@ Claude, dont le cache des consignes (fait).
   densité (tokens par octet) est mesurée à chaque réponse.
 - Un résultat d'outil est limité à un quart du contexte environ ; au-delà, le
   modèle est invité à relire avec `line=N`.
+- `/compact [consigne]` (27/12/2026) : le modèle résume, puis il reste la première demande
+  et le résumé (`history_compact`). Échec, appel d'outil, Ctrl-C ou résumé plus long :
+  l'historique reste tel quel. Manuel seulement ; l'oubli automatique est inchangé.
+  Le résumé est précédé d'une phrase fixe (`summary_note`) : sans elle, `gpt-6-luna` l'ignorait.
+  Sous WinUAE : gemma 5 622 octets réduits à 466 en 23 s, Haiku 6 008 à 1 220 en 4 s,
+  `gpt-6-luna` 5 684 à 550 en 2 s ; nom de projet et fichiers retrouvés ensuite par les trois.
+  Le rendre automatique est à décider avec l'utilisateur d'après les résumés obtenus.
 - La réflexion du modèle n'est jamais gardée, sauf chez OpenAI et Claude le temps d'une
   demande.
 - Langue (décision de l'utilisateur, 24/12/2026) : commandes (`/new`, `/quit` ou `/exit`,

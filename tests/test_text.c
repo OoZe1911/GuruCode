@@ -170,6 +170,10 @@ int main(void)
         history_add(THOUGHT, "t"); history_add(MODEL, "n"); history_add(CALL, "b");
         history_drop_turn(last);
         check("turn dropped", summary(), "U1AaRAMmMn");
+        history_add(USER, "2"); history_add(MODEL, "s");
+        history_compact(history_last()->text);
+        check("compacted", summary(), "U1M[");
+        check("summary", strchr(history_last()->text, '\n'), "\ns");
     }
     history_clear();
     check("complet", json_is_complete(" {\"a\":\"}\",\"b\":[1]} ") ? "oui" : "non", "oui");

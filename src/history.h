@@ -30,6 +30,9 @@ void history_remove_last(void);
 void history_remove_thoughts(void);
 /* Removes what follows `last`, except the text of the model. */
 void history_drop_turn(struct message *last);
+/* Replaces all that follows the first request with this summary. Returns 0, and
+   changes nothing, if out of memory. */
+int history_compact(const char *summary);
 void history_clear(void);
 
 /* Forgets the oldest part in one go, until the size drops below `target` bytes

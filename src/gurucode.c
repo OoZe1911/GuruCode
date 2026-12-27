@@ -104,6 +104,7 @@ static BOOL has_python, has_vbcc, has_tls;
 
 static const char help_text[] =
     "/new               start a new conversation\n"
+    "/compact [advice]  replace the conversation with a summary, to free the context\n"
     "/thinking [level]  show or set thinking: off, low, medium, high (or /effort)\n"
     "/model [name]      show or set the model name\n"
     "/model list [text] list the models of the server, or those with this text\n"
@@ -1215,6 +1216,56 @@ static LONG ask(const char *latin1)
     return status;
 }
 
+static const char compact_prompt[] =
+    "Summarize our conversation so far. Your summary will replace it: you will no longer "
+    "see the rest. Keep what is needed to go on: what the user wants and decided, which "
+    "requests are already done, the files "
+    "created or changed with their full path, what was learned, and what remains to be done. "
+    "Do not invent anything and do not call any tool. Write brief plain text, in the "
+    "language the user writes in, and begin by saying that it is a summary. ";
+
+/* The model writes the summary. Without a good one, nothing changes. */
+static void compact(const char *latin1)
+{
+    static struct buffer request;
+    const struct message *first = history_first();
+    ULONG before = history_bytes(), n = 2 * strlen(latin1) + 1;
+    struct message *asked = NULL;
+    char *advice;
+    BOOL ok;
+
+    if (!first || !first->next || !first->next->next) {
+        print("Nothing to compact yet.\n");
+        return;
+    }
+    if ((advice = mem_alloc(n))) {
+        latin1_to_utf8(latin1, advice);
+        request.n = 0;
+        if (buffer_add_text(&request, compact_prompt) && buffer_add_text(&request, advice))
+            asked = history_add(USER, request.t);
+        mem_free(advice, n);
+    }
+    if (!asked) {
+        print("Not enough memory to compact.\n");
+        return;
+    }
+    SetSignal(0, SIGBREAKF_CTRL_C);
+    interrupted = tool_refused = FALSE;
+    ok = turn() && !call_count && store_turn() && history_last()->role == MODEL;
+    history_remove_thoughts();
+    if (ok && history_last()->length + first->length >= before) {
+        print("The summary is not shorter.\n");
+        ok = FALSE;
+    }
+    if (ok && history_compact(history_last()->text)) {
+        Printf("[Conversation compacted: %ld bytes instead of %ld.]\n", (LONG)history_bytes(), (LONG)before);
+        return;
+    }
+    while (history_last() != asked) history_remove_last();
+    history_remove_last();
+    print("[Not compacted: the conversation is unchanged.]\n");
+}
+
 /* What Ollama will do with the level: it depends on the model. */
 static void show_ollama_level(void)
 {
@@ -1329,7 +1380,8 @@ static void command(char *s)
     if (same_word(s, "/new")) {
         history_clear();
         print("New conversation.\n");
-    } else if (same_word(s, "/thinking") || same_word(s, "/effort")) {
+    } else if (same_word(s, "/compact")) compact(value);
+    else if (same_word(s, "/thinking") || same_word(s, "/effort")) {
         if (*value) error = config_set("THINKING", value);
         if (!error) show_level("Thinking: ");
     } else if (same_word(s, "/model") && (same_word(value, "list") || !Strnicmp(value, "list ", 5))) {
