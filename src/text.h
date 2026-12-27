@@ -18,6 +18,16 @@ const char *utf8_to_file(struct utf8 *e, unsigned char o);
 /* Position of `what` in `in` from `start`, or -1. Works on any bytes. */
 long find_bytes(const char *in, long in_len, const char *what, long len, long start);
 
+/* Removes the console control sequences whole (colours, cursor...), in place.
+   Returns the new length. */
+long strip_sequences(char *p, long len);
+
+/* Text from outside, one byte at a time: valid UTF-8 is kept, any other byte is
+   taken for ISO 8859-1. Set to zero before the first call; give it a 0 at the end.
+   Returns the UTF-8 to keep, valid until the next call. */
+struct guess { unsigned char waiting[4]; int count, wanted; };
+const char *guess_utf8(struct guess *g, unsigned char c);
+
 /* Converts to UTF-8; `s` must have room for 2 * strlen(p) + 1. */
 void latin1_to_utf8(const char *p, char *s);
 

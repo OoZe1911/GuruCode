@@ -7,7 +7,7 @@
 #define AUTODOCS_DEFAULT "vincludeos3:/Autodocs"
 
 struct config config = {
-    LLAMACPP, "127.0.0.1", "/v1", 8081, "", 0, THINK_MEDIUM, 2048, 4096, "", 0, 1, 1,
+    LLAMACPP, "127.0.0.1", "/v1", 8081, "", 0, THINK_MEDIUM, 2048, 4096, "", 0, 1, 1, 1,
     AUTODOCS_DEFAULT, 0
 };
 
@@ -135,6 +135,7 @@ const char *config_set(const char *name, const char *value)
     if (same_word(name, "STATS")) return set_switch(&config.stats, value);
     if (same_word(name, "SHOWTHINKING")) return set_switch(&config.show_thinking, value);
     if (same_word(name, "CONFIRMRUN")) return set_switch(&config.confirm_run, value);
+    if (same_word(name, "CONFIRMFETCH")) return set_switch(&config.confirm_fetch, value);
     if (same_word(name, "CONFIRM")) return set_switch(&config.confirm, value);
     return "unknown setting";
 }

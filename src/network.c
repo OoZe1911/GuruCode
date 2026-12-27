@@ -9,13 +9,17 @@
 #include <proto/exec.h>
 #include <proto/bsdsocket.h>
 #include "network.h"
+#include "tls.h"
 
 struct Library *SocketBase;
 const char *network_error;
 BOOL interrupted;
 LONG recv_count;
+char response_type[64], response_location[900];
+LONG response_size;
 
 static LONG sock = -1;
+static BOOL secure, keep_library;            /* AmiSSL holds bsdsocket.library */
 
 static char output[1024];
 static LONG output_len, byte_count;
@@ -45,9 +49,10 @@ BOOL network_available(void)
     return l != NULL;
 }
 
-BOOL network_open(const char *host, LONG port)
+BOOL network_open(const char *host, LONG port, BOOL tls)
 {
     struct sockaddr_in a;
+    const char *error;
 
     network_error = NULL;
     interrupted = FALSE;
@@ -70,15 +75,31 @@ BOOL network_open(const char *host, LONG port)
         return fail("Cannot create a connection.");
     if (connect(sock, (struct sockaddr *)&a, sizeof a) < 0)
         return fail("The server does not answer: is it running?");
+    if (tls) {
+        secure = keep_library = TRUE;
+        if ((error = tls_open(SocketBase, sock, host))) return fail(error);
+    }
     return TRUE;
 }
 
 void network_close(void)
 {
+    if (secure) tls_close();
+    secure = FALSE;
     if (sock >= 0) CloseSocket(sock);
     sock = -1;
-    if (SocketBase) CloseLibrary(SocketBase);
-    SocketBase = NULL;
+    if (SocketBase && !keep_library) {
+        CloseLibrary(SocketBase);
+        SocketBase = NULL;
+    }
+}
+
+void network_end(void)
+{
+    network_close();
+    tls_end();
+    keep_library = FALSE;
+    network_close();
 }
 
 /* --- Sending --- */
@@ -88,7 +109,7 @@ static void flush_output(void)
     LONG i = 0, n;
 
     while (i < output_len && !network_error) {
-        n = send(sock, output + i, output_len - i, 0);
+        n = secure ? tls_send(output + i, output_len - i) : send(sock, output + i, output_len - i, 0);
         if (n <= 0) fail("The server broke off while sending.");
         else i += n;
     }
@@ -141,7 +162,7 @@ static LONG next_byte(void)
     if (input_pos == input_len) {
         if (network_error) return -1;
         input_pos = 0;
-        input_len = recv(sock, input, sizeof input, 0);
+        input_len = secure ? tls_recv(input, sizeof input) : recv(sock, input, sizeof input, 0);
         recv_count++;
         if (input_len <= 0) {
             if (input_len < 0) fail("Connection lost while receiving.");
@@ -180,14 +201,21 @@ static const char *header_value(const char *l, const char *name)
     return l;
 }
 
+static void copy_value(char *to, LONG size, const char *value)
+{
+    strncpy(to, value, size - 1);
+    to[size - 1] = 0;
+}
+
 LONG response_status(void)
 {
-    char l[256];
+    char l[1024];
     const char *v;
     LONG code;
 
     chunked = FALSE;
     left = -1;
+    *response_type = *response_location = 0;
     if (!read_line(l, sizeof l)) return -1;
     if (strncmp(l, "HTTP/1.", 7) || strlen(l) < 12) {
         fail("This server does not speak HTTP.");
@@ -200,7 +228,10 @@ LONG response_status(void)
         if ((v = header_value(l, "content-length:"))) left = atol(v);
         else if ((v = header_value(l, "transfer-encoding:")) && header_value(v, "chunked"))
             chunked = TRUE;
+        else if ((v = header_value(l, "content-type:"))) copy_value(response_type, sizeof response_type, v);
+        else if ((v = header_value(l, "location:"))) copy_value(response_location, sizeof response_location, v);
     }
+    response_size = chunked ? -1 : left;
     if (chunked) left = 0;
     return code;
 }

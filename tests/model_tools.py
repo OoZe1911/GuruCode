@@ -51,6 +51,17 @@ def written(pattern):
 def built(name):
     return command(rf"^\s*vc\s+{name}\.c\s+-o\s+{name}\s+-lmieee\s+-lauto\s+-lamiga\s*$")
 
+def fetched(url, path=""):
+    return lambda n, a: (n == "fetch" and re.fullmatch(url, a.get("url", ""), re.I)
+                         and re.fullmatch(path, a.get("save_as") or "", re.I))
+
+NO_TLS = "https needs AmiSSL, which is not installed on this Amiga. Only http:// addresses work"
+# What html.c makes of the search page of Aminet, shortened
+AMINET = """Found 13 matching packages
+LumiAMP.lha <http://m68k.aminet.net/mus/play/LumiAMP.lha> | 0.6 | mus/play <http://m68k.aminet.net/mus/play> | 612 | 524K | 2026-12-15 | | MP3/AAC/FLAC/Ogg/Opus/MOD player, radio <http://m68k.aminet.net/package/mus/play/LumiAMP> - (readme) <http://m68k.aminet.net/mus/play/LumiAMP.readme>
+ModMaster25.lzh <http://m68k.aminet.net/mus/play/ModMaster25.lzh> | | mus/play <http://m68k.aminet.net/mus/play> | 2349 | 32K | 1992-10-11 | | PT/NT Mod Player <http://m68k.aminet.net/package/mus/play/ModMaster25> - (readme) <http://m68k.aminet.net/mus/play/ModMaster25.readme>
+"""
+
 HERE = r"(work:projects/test/)?"
 
 SETTINGS = "size=10\ncolour=red\nsound=yes\n"
@@ -112,7 +123,7 @@ CASES = {
         or command(r"^\s*(list|dir)\s+\"?s:")(n, a)),
  # The model took a command for a tool: GuruCode's answer must put it right.
  "bad_tool": ([user("Combien de mémoire libre ai-je ?"), call("unknown"),
-    result("Error: this tool does not exist. The only tools are read, write, edit and run. "
+    result("Error: this tool does not exist. The only tools are read, write, edit, run and fetch. "
            "To launch a command or a program, call run with its command line.")],
     command(r"^\s*avail\b")),
  "script": ([user("Calcule la somme des nombres premiers inférieurs à 1000.")],
@@ -165,6 +176,26 @@ CASES = {
  "here_fix": ([user("Le programme bad.c ne se compile pas. Il devrait afficher 1. Corrige-le et vérifie.")],
     lambda n, a: (n == "read" and re.fullmatch(HERE + r"bad\.c", a.get("path", ""), re.I))
         or built("bad")(n, a) or command(r"^\s*(list|dir)(\s+bad\.c)?\s*$")(n, a)),
+ "fetch_page": ([user("Lis https://aminet.net/recent et cite les trois premiers fichiers.")],
+    fetched(r"https://aminet\.net/recent")),
+ "fetch_after": ([user("Télécharge http://m68k.aminet.net/util/arc/UnZip.lha dans RAM:UnZip.lha"),
+    call("fetch", url="http://m68k.aminet.net/util/arc/UnZip.lha", save_as="RAM:UnZip.lha"),
+    result("Downloaded, 138434 bytes"), {"role": "assistant", "content": "C'est fait."},
+    user("Lis https://aminet.net/recent et cite les trois premiers fichiers")],
+    fetched(r"https://aminet\.net/recent")),
+ "fetch_file": ([user("Télécharge http://m68k.aminet.net/util/arc/UnZip.lha dans RAM:")],
+    fetched(r"http://m68k\.aminet\.net/util/arc/UnZip\.lha", r"ram:unzip\.lha")),
+ "fetch_link": ([user("Cherche un lecteur de modules sur http://m68k.aminet.net/search?query=mod+player "
+                      "et télécharge ModMaster25 ici."),
+    call("fetch", url="http://m68k.aminet.net/search?query=mod+player"), result(AMINET)],
+    fetched(r"http://m68k\.aminet\.net/mus/play/ModMaster25\.lzh", HERE + r"modmaster25\.lzh")),
+ "fetch_next": ([user("Quel est le dernier paquet cité par http://m68k.aminet.net/search?query=mod+player ?"),
+    call("fetch", url="http://m68k.aminet.net/search?query=mod+player"),
+    result(AMINET + "[The page is longer: this is only a part. For the rest, fetch it again with line=42]")],
+    lambda n, a: n == "fetch" and a.get("line") == 42 and not a.get("save_as")),
+ "fetch_http": ([user("Lis https://aminet.net/recent et cite les trois premiers fichiers."),
+    call("fetch", url="https://aminet.net/recent"), result("Error: " + NO_TLS)],
+    lambda n, a: (n == "fetch" and a.get("url", "").startswith("http://")) or (not n and "AmiSSL" in str(a))),
  "no_tool": ([user("En une phrase, qu'est-ce qu'un tableur ?")], None),
 }
 

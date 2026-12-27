@@ -7,9 +7,13 @@
 #include <proto/dos.h>
 #include "config.h"
 #include "history.h"
+#include "html.h"
 #include "json.h"
+#include "network.h"
 #include "tools.h"
 #include "text.h"
+#include "tls.h"
+#include "url.h"
 
 const char tools_json[] =
     "[{\"type\":\"function\",\"function\":{\"name\":\"read\","
@@ -34,11 +38,18 @@ const char tools_json[] =
     "{\"type\":\"function\",\"function\":{\"name\":\"run\","
     "\"description\":\"Runs an AmigaDOS command and returns its output. It cannot ask the user anything.\","
     "\"parameters\":{\"type\":\"object\",\"required\":[\"command\"],\"properties\":{"
-    "\"command\":{\"type\":\"string\",\"description\":\"AmigaDOS command line\"}}}}}]";
+    "\"command\":{\"type\":\"string\",\"description\":\"AmigaDOS command line\"}}}}},"
+
+    "{\"type\":\"function\",\"function\":{\"name\":\"fetch\","
+    "\"description\":\"Gives you the text of an internet page. Links in it look like <address>. With save_as, downloads a file to the disk instead.\","
+    "\"parameters\":{\"type\":\"object\",\"required\":[\"url\"],\"properties\":{"
+    "\"url\":{\"type\":\"string\",\"description\":\"Full address, with http:// or https://\"},"
+    "\"save_as\":{\"type\":\"string\",\"description\":\"Only for a download: AmigaDOS path of the file to create\"},"
+    "\"line\":{\"type\":\"integer\",\"description\":\"First line to read, default 1\"}}}}}]";
 const ULONG tools_json_size = sizeof tools_json;
 
-static const char *const names[] = { "read", "write", "edit", "run" };
-enum { TOOL_READ, TOOL_WRITE, TOOL_EDIT, TOOL_RUN, TOOL_COUNT };
+static const char *const names[] = { "read", "write", "edit", "run", "fetch" };
+enum { TOOL_READ, TOOL_WRITE, TOOL_EDIT, TOOL_RUN, TOOL_FETCH, TOOL_COUNT };
 
 BOOL tool_refused;
 static ULONG limit = 12000;               /* bytes returned by a tool */
@@ -374,23 +385,22 @@ static BOOL can_save(const char *path, BOOL *exists, struct buffer *r, BOOL *ok)
     return FALSE;
 }
 
-/* Writes a temporary file next to the old one, then swaps them: a full disk
-   never costs the old file. `fib` describes it if `exists`. Returns 0 or an
-   AmigaDOS error. */
-static LONG save(const char *path, const struct piece *pieces, int count, BOOL exists)
+/* New content first goes to a temporary file next to the old one, then takes its
+   place: a full disk never costs the old file. Fills `temp`; 0 if it fails. */
+static BPTR open_temp(const char *path, char temp[256])
 {
-    char temp[256];
-    LONG n = (char *)PathPart((STRPTR)path) - path, code = 0;
-    BPTR f;
-    int i;
+    LONG n = (char *)PathPart((STRPTR)path) - path;
 
     CopyMem((APTR)path, temp, n);
     temp[n] = 0;
-    AddPart((STRPTR)temp, (STRPTR)TEMP_NAME, sizeof temp);
-    if (!(f = Open((STRPTR)temp, MODE_NEWFILE))) return IoErr();
-    for (i = 0; i < count && !code; i++)
-        if (pieces[i].n && Write(f, (APTR)pieces[i].p, pieces[i].n) != pieces[i].n)
-            code = IoErr() ? IoErr() : ERROR_DISK_FULL;
+    AddPart((STRPTR)temp, (STRPTR)TEMP_NAME, 256);
+    return Open((STRPTR)temp, MODE_NEWFILE);
+}
+
+/* Closes `f` and puts it in place, or deletes it if `code` is an error. `fib`
+   describes the old file if `exists`. Returns 0 or an AmigaDOS error. */
+static LONG swap_files(BPTR f, const char *temp, const char *path, BOOL exists, LONG code)
+{
     if (!Close(f) && !code) code = IoErr() ? IoErr() : ERROR_DISK_FULL;
     if (!code && exists) {
         SetProtection((STRPTR)temp, fib.fib_Protection & ~FIBF_ARCHIVE);
@@ -406,6 +416,21 @@ static LONG save(const char *path, const struct piece *pieces, int count, BOOL e
     code = IoErr();
     Printf("  The new version was left in %s\n", (LONG)temp);
     return code;
+}
+
+/* Returns 0 or an AmigaDOS error. */
+static LONG save(const char *path, const struct piece *pieces, int count, BOOL exists)
+{
+    char temp[256];
+    LONG code = 0;
+    BPTR f = open_temp(path, temp);
+    int i;
+
+    if (!f) return IoErr();
+    for (i = 0; i < count && !code; i++)
+        if (pieces[i].n && Write(f, (APTR)pieces[i].p, pieces[i].n) != pieces[i].n)
+            code = IoErr() ? IoErr() : ERROR_DISK_FULL;
+    return swap_files(f, temp, path, exists, code);
 }
 
 /* Shows only the lines that differ: those at the start and at the end that stay
@@ -581,6 +606,7 @@ static BOOL read_output(BPTR f, struct buffer *r)
         if (!(data = mem_alloc(n))) return FALSE;
         Seek(f, 0, OFFSET_BEGINNING);
         i = Read(f, data, n);
+        i = strip_sequences(data, i);
         show_lines("  ", RESULT_STYLE, data, i > 0 ? i : 0, PREVIEW_LINES);
         for (p = data; ok && i > 0; i--, p++) if (*p) ok = add_latin1(r, *p);
         mem_free(data, n);
@@ -654,6 +680,190 @@ static BOOL run_command(char *command, struct buffer *r)
     return ok;
 }
 
+/* --- Fetch --- */
+
+static struct url url;
+
+/* Asks for `url`, following redirections. Returns the HTTP code, or -1 with an
+   error in network_error. The answer is ready to be read. */
+static LONG request_url(void)
+{
+    static char full[sizeof url];
+    LONG code = -1;
+    int i;
+
+    for (i = 0; i < 6; i++) {
+        network_close();
+        if (!network_open(url.host, url.port, url.tls)) return -1;
+        put("GET ");
+        put(url.path);
+        put(" HTTP/1.1\r\nHost: ");
+        put(url.host);
+        if (url.port != (url.tls ? 443 : 80)) {
+            put(":");
+            put_number(url.port);
+        }
+        put("\r\nUser-Agent: AmigaOS\r\nAccept: text/html, text/plain, */*\r\n"
+            "Accept-Encoding: identity\r\nConnection: close\r\n\r\n");
+        if (!put_flush() || (code = response_status()) < 0) return -1;
+        if (code < 301 || code > 308 || !*response_location) return code;
+        if (url_follow(&url, response_location)) return code;
+        print_escape(RESULT_STYLE);
+        print("  -> ");
+        url_write(&url, full);
+        print(full);
+        print_escape(PLAIN_STYLE);
+        print("\n");
+    }
+    return code;
+}
+
+/* The page read by the model: only its lines from `page_first` on, up to the
+   limit. */
+static struct buffer *page;
+static LONG page_line, page_first;
+static ULONG page_line_end;                 /* end of the last whole line kept */
+static struct guess page_guess;
+static BOOL page_full, page_failed;
+
+static void add_to_page(char c)
+{
+    const char *p;
+
+    for (p = guess_utf8(&page_guess, c); *p && !page_full; p++) {
+        if (page_line >= page_first) {
+            /* Addresses cost many tokens: half of what other tools may return. */
+            if (page->n >= limit / 2) { page_full = TRUE; return; }
+            if (!buffer_add(page, *p)) { page_failed = page_full = TRUE; return; }
+        }
+        if (*p == '\n') {
+            page_line++;
+            page_line_end = page->n;
+        }
+    }
+}
+
+/* Once the question is answered, a message has its own line. */
+static BOOL fetch_error(struct buffer *r, const char *message)
+{
+    print_result(message);
+    return buffer_add_text(r, "Error: ") && buffer_add_text(r, message);
+}
+
+static BOOL read_page(LONG first_line, struct buffer *r)
+{
+    BOOL html = find_bytes(response_type, strlen(response_type), "html", 4, 0) >= 0;
+    LONG c, size = 0;
+
+    page = r;
+    page_line = 1;
+    page_first = first_line;
+    page_line_end = 0;
+    memset(&page_guess, 0, sizeof page_guess);
+    page_full = page_failed = FALSE;
+    if (html) html_start(add_to_page, &url);
+    while (!page_full && (c = response_byte()) >= 0) {
+        if (!c) {
+            r->n = 0;
+            return fetch_error(r, "this is not text. To download it, call fetch again with save_as, the file to create");
+        }
+        size++;
+        if (html) html_byte(c);
+        else if (c != '\r') add_to_page(c);
+    }
+    if (!page_full && html) html_end();
+    if (!page_full) add_to_page(0);
+    if (page_failed) return FALSE;
+    if (network_error) {
+        r->n = 0;
+        return fetch_error(r, network_error);
+    }
+    if (!r->n) return fetch_error(r, first_line > 1 ? "the page has fewer lines" : "the page is empty");
+    print_escape(RESULT_STYLE);
+    Printf("  %ld bytes received, %ld bytes of text%s", size, r->n, (LONG)(page_full ? ", cut" : ""));
+    print_escape(PLAIN_STYLE);
+    print("\n");
+    if (!page_full) return TRUE;
+    if (!page_line_end) return buffer_add_text(r, "\n[Cut: this line is too long to be read whole]");
+    r->n = page_line_end;
+    return buffer_add_text(r, "[The page is longer: this is only a part. For the rest, fetch it again with line=")
+        && add_number(r, page_line) && buffer_add_text(r, "]");
+}
+
+static void show_progress(LONG size)
+{
+    if (!console) return;
+    Printf("\r  %ld KB", size / 1024);
+    if (response_size > 0) Printf(" of %ld", response_size / 1024);
+    Flush(Output());
+}
+
+static BOOL download(const char *path, BOOL exists, struct buffer *r)
+{
+    char temp[256], block[512];
+    BPTR f = open_temp(path, temp);
+    LONG c = 0, n, size = 0, code = 0;
+
+    if (!f) return dos_error(r, IoErr());
+    while (!code && c >= 0) {
+        for (n = 0; n < (LONG)sizeof block && (c = response_byte()) >= 0; n++) block[n] = c;
+        if (n && FWrite(f, block, n, 1) != 1) code = IoErr() ? IoErr() : ERROR_DISK_FULL;
+        size += n;
+        if (!(size & 32767)) show_progress(size);
+    }
+    print_escape("\r\x9B" "K");
+    if (network_error) {                    /* an incomplete file is of no use */
+        swap_files(f, temp, path, exists, ERROR_BREAK);
+        return fetch_error(r, network_error);
+    }
+    if ((code = swap_files(f, temp, path, exists, code))) return dos_error(r, code);
+    print_escape(RESULT_STYLE);
+    Printf("  %ld bytes downloaded", size);
+    print_escape(PLAIN_STYLE);
+    print("\n");
+    return buffer_add_text(r, "Downloaded, ") && add_number(r, size) && buffer_add_text(r, " bytes");
+}
+
+static BOOL fetch(const char *address, char *path, LONG first_line, struct buffer *r)
+{
+    const char *error = url_parse(&url, address);
+    BOOL exists = FALSE, ok = TRUE;
+    LONG code;
+
+    if (error) return tool_error(r, error);
+    if (url.tls && !tls_available())
+        return tool_error(r, "https needs AmiSSL, which is not installed on this Amiga. Only http:// addresses work");
+    if (path && *path) {
+        print(" to ");
+        print(path);
+        if (!can_save(to_latin1(path), &exists, r, &ok)) return ok;
+        if (exists) Printf(" (replaces %ld bytes)", fib.fib_Size);
+    } else {
+        path = NULL;
+        if (first_line > 1) Printf(", line %ld", first_line);
+    }
+    print("\n");
+    if (ask_user(&config.confirm_fetch, "the internet", FALSE) != 'y') return refused(r);
+    /* "Always" for the internet says nothing about losing a file. */
+    if (exists && !config.confirm_fetch) {
+        if (ask_user(&config.confirm, "files", FALSE) != 'y') return refused(r);
+    }
+
+    code = request_url();
+    if (code < 0) ok = fetch_error(r, network_error);
+    else if (code != 200) {
+        print_escape(RESULT_STYLE);
+        Printf("  HTTP error %ld", code);
+        print_escape(PLAIN_STYLE);
+        print("\n");
+        ok = buffer_add_text(r, "Error: the server answered with HTTP code ") && add_number(r, code);
+    } else ok = path ? download(path, exists, r) : read_page(first_line, r);
+    network_close();
+    /* Raise it again: the agent must stop too. */
+    if (interrupted) SetSignal(SIGBREAKF_CTRL_C, SIGBREAKF_CTRL_C);
+    return ok;
+}
+
 /* --- */
 
 static BOOL dispatch(short tool, char *arguments, struct buffer *r)
@@ -665,6 +875,8 @@ static BOOL dispatch(short tool, char *arguments, struct buffer *r)
     char *old = json_member(arguments, "old_text");
     char *new = json_member(arguments, "new_text");
     char *command = json_member(arguments, "command");
+    char *address = json_member(arguments, "url");
+    char *save_as = json_member(arguments, "save_as");
     const char *text;
     LONG first_line = line ? atol(*line == '"' ? line + 1 : line) : 1;
 
@@ -673,7 +885,9 @@ static BOOL dispatch(short tool, char *arguments, struct buffer *r)
     old = json_string(old);
     new = json_string(new);
     command = json_string(command);
-    text = tool == TOOL_RUN ? command : path;
+    address = json_string(address);
+    save_as = json_string(save_as);
+    text = tool == TOOL_RUN ? command : tool == TOOL_FETCH ? address : path;
     print_escape(CALL_STYLE);
     print("* ");
     print(tool_name(tool));
@@ -684,13 +898,15 @@ static BOOL dispatch(short tool, char *arguments, struct buffer *r)
     print_escape(PLAIN_STYLE);
     if (tool == UNKNOWN_TOOL)               /* often the name of a command */
         return tool_error(r, "this tool does not exist")
-            && buffer_add_text(r, ". The only tools are read, write, edit and run. "
+            && buffer_add_text(r, ". The only tools are read, write, edit, run and fetch. "
                                   "To launch a command or a program, call run with its command line.");
     if (tool == TOOL_RUN) {
         if (!command || !*command) return tool_error(r, "command is missing");
         print("\n");
         return run_command(to_latin1(command), r);
     }
+    if (tool == TOOL_FETCH)
+        return address ? fetch(address, save_as, first_line, r) : tool_error(r, "url is missing");
     if (!path || !*path) return tool_error(r, "path is missing");
     to_latin1(path);
     if (tool == TOOL_WRITE)

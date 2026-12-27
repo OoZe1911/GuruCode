@@ -5,9 +5,9 @@ relie un modèle de langage à quelques outils (lire, écrire, modifier un
 fichier, lancer une commande). Le nom vient de la Guru Meditation. Volonté de
 l'utilisateur : rester simple, à l'opposé d'Amicode, jugé trop complexe.
 
-Projet créé le 24/12/2026. État (version 0.9, 26/12/2026) : conversation suivie
-avec oubli par blocs, boucle d'agent, réglages, et les quatre outils `read`,
-`write`, `edit` et `run`, avec confirmation ; MicroPython et vbcc signalés au
+Projet créé le 24/12/2026. État (version 0.9, 27/12/2026) : conversation suivie
+avec oubli par blocs, boucle d'agent, réglages, et les cinq outils `read`,
+`write`, `edit`, `run` et `fetch`, avec confirmation ; MicroPython et vbcc signalés au
 modèle s'ils sont installés ; services llama.cpp et Ollama. Le `CLAUDE.md` du dossier parent décrit la machine cible
 (THEA1200, AmigaOS 3.2.3, RTG, 156 Mo) et les moyens de test ; il est chargé automatiquement.
 
@@ -105,7 +105,7 @@ Claude, dont le cache des consignes.
   que qwen3.5 : ne pas adapter les consignes pour lui.
 - Défaut commun à plusieurs modèles : le nom d'une commande pris pour un outil (`vc`,
   `micropython`, `avail`). GuruCode répond que l'outil n'existe pas et
-  rappelle les quatre outils, dont `run` pour les commandes (cas `bad_tool`).
+  rappelle les outils, dont `run` pour les commandes (cas `bad_tool`).
 - `tests/model_tools.py` tourne à température 0 : refaire un cas redonne en principe
   le même résultat.
 - Essais : `tests/model_tools.py --url http://ADRESSE:11434 --ollama MODELE`. Seul le
@@ -129,8 +129,9 @@ Claude, dont le cache des consignes.
   et son résultat (`RESULT`) partent toujours ensemble.
 - `src/tools.c` : description et exécution des outils.
 - `src/guides.c` : liste des fiches et emplacement des Autodocs.
+- `src/tls.c`, `src/url.c`, `src/html.c` : HTTPS, adresses et pages pour `fetch`.
 - `src/network.c`, `src/json.c`, `src/text.c`, `src/common.c` : le reste.
-- `config.c`, `history.c`, `json.c` et `text.c` ne dépendent pas de l'Amiga et
+- `config.c`, `history.c`, `json.c`, `text.c`, `url.c` et `html.c` ne dépendent pas de l'Amiga et
   sont vérifiés sur le Mac par `make test`.
 - L'oubli se déclenche quand il ne reste plus la place de la réflexion et de la
   réponse (au plus tard aux trois quarts du contexte) et descend à la moitié de
@@ -319,9 +320,34 @@ Claude, dont le cache des consignes.
   et LhA dit pourtant « Operation successful ».
 - Décision de l'utilisateur (27/12/2026) : GuruCode doit offrir ses outils même sans
   MicroPython. Proposé : outil en C si AmigaOS n'a rien d'équivalent, sinon une fiche.
-  Prochaine étape : outil `fetch` en C (HTTP, puis HTTPS avec AmiSSL).
-- Défaut connu : des restes de codes de la console (`K`, ` p27m`) apparaissent dans la
-  sortie des commandes ; seul l'octet 0x9B est retiré, pas la suite du code.
+  `fetch` est fait (voir « Internet »).
+- Codes de la console dans la sortie des commandes : séquence entière retirée
+  (`strip_sequences`, 27/12/2026, vérifié avec LhA sous WinUAE).
+
+## Internet (`fetch`, 27/12/2026)
+
+- `url`, `save_as` (téléchargement au lieu de lecture) et `line` (suite d'une page).
+  Avec le nom `path`, gemma le remplissait à chaque fois et téléchargeait tout.
+- Confirmation à part, `CONFIRMFETCH`, réglée aussi par `/confirm`. Un fichier déjà
+  présent demande en plus l'accord sur les fichiers.
+- Page réduite en texte au fil de l'eau (`src/html.c`) ; les liens sont donnés en
+  entier, car gemma complétait mal un lien court. Une adresse coûte cher en tokens :
+  une page est donc limitée à la moitié des autres résultats, et la suite se demande.
+- Jusqu'à 5 redirections, affichées. Un fichier binaire n'est pas lu. Un
+  téléchargement interrompu ne laisse pas de fichier.
+- HTTPS (`src/tls.c`) : AmiSSL 5.1 ou plus, ouverte à la première adresse `https` et
+  gardée jusqu'à la sortie. Certificats vérifiés : périmé, autre nom et auto-signé
+  sont refusés (essayé avec badssl.com). `AmiSSL (HTTPS) true / false` à l'accueil ;
+  si `false`, une adresse `https` donne un avertissement, à l'écran et au modèle.
+- `long __stack` était sans effet jusqu'au 27/12/2026 : il faut relier
+  `___stkinit` (`-Wl,-u,___stkinit` dans le `Makefile`). Avec les 4 Ko du Shell,
+  AmiSSL faisait tomber toute la machine (8000 0004). Besoin mesuré : 5,4 Ko de pile
+  avec AmiSSL ; 64 Ko sont donnés, et `tls_open` refuse une pile trop petite.
+- Mesuré le 27/12/2026 : programme 65 Ko, mémoire rendue après HTTPS, 39 cas sur 39
+  de `model_tools.py` avec gemma 4 12B sans réflexion.
+- `sprintf` ajoute 7 Ko au programme : l'éviter.
+- Recherche sur le Web : pas encore d'outil. Aminet se consulte par
+  `http://m68k.aminet.net/search?query=mot+mot`, sans chiffrement.
 
 ## Réglages
 

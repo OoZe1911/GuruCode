@@ -16,8 +16,9 @@
 #include "tools.h"
 #include "network.h"
 #include "text.h"
+#include "tls.h"
 
-long __stack = 32768;
+long __stack = 65536;                       /* for AmiSSL; needs ___stkinit, see Makefile */
 
 #define VERSION "0.9"
 
@@ -97,14 +98,14 @@ static const char c_prompt[] =
     "proto/exec.h, proto/dos.h, proto/intuition.h...: the libraries open by themselves. "
     "Never invent an AmigaOS function. "
     "If vc reports errors, correct the source with the edit tool and compile again.";
-static BOOL has_python, has_vbcc;
+static BOOL has_python, has_vbcc, has_tls;
 
 static const char help_text[] =
     "/new               start a new conversation\n"
     "/thinking [level]  show or set thinking: off, low, medium, high (or /effort)\n"
     "/model [name]      show or set the model name\n"
     "/showthinking [on|off]  show or hide what the model thinks\n"
-    "/confirm [on|off]  show or set asking before files change and commands run\n"
+    "/confirm [on|off]  show or set asking before files, commands, internet\n"
     "/settings          show the current settings\n"
     "/help              show this list\n"
     "/quit, /exit       leave GuruCode (or Ctrl-\\)\n"
@@ -495,7 +496,7 @@ static LONG query_llamacpp(void)
     LONG c, n = 0;
     size_t len = 0;
 
-    if (network_open(config.host, config.port)) {
+    if (network_open(config.host, config.port, FALSE)) {
         put_request_line("GET ", "/props", "");
         put("\r\n");
         if (put_flush() && response_status() == 200 && skip_to("\"n_ctx\":")) {
@@ -526,7 +527,7 @@ static LONG post_model(const char *path)
 {
     LONG size, code;
 
-    if (!network_open(config.host, config.port)) return 0;
+    if (!network_open(config.host, config.port, FALSE)) return 0;
     count_begin();
     put_model();
     size = count_end();
@@ -570,7 +571,7 @@ static LONG query_ollama(void)
     network_close();
 
     /* The list of loaded models. The name may be followed by ":latest". */
-    if (network_open(config.host, config.port)) {
+    if (network_open(config.host, config.port, FALSE)) {
         put_request_line("GET ", "/api/ps", "");
         put("\r\n");
         if (put_flush() && response_status() == 200 && skip_to("\"name\":\"")
@@ -643,7 +644,7 @@ static BOOL turn(void)
     prompt_tokens = processed_tokens = 0;
     answer.n = 0;
     call_count = 0;
-    ok = network_open(config.host, config.port) && send_request() && receive_answer();
+    ok = network_open(config.host, config.port, FALSE) && send_request() && receive_answer();
     network_close();
     if (network_error) {
         print(network_error);
@@ -791,8 +792,8 @@ static void show_model(void)
 
 static void show_confirm(const char *title)
 {
-    Printf("%sfiles %s, commands %s\n", (LONG)title, (LONG)(config.confirm ? "on" : "off"),
-           (LONG)(config.confirm_run ? "on" : "off"));
+    Printf("%sfiles %s, commands %s, internet %s\n", (LONG)title, (LONG)(config.confirm ? "on" : "off"),
+           (LONG)(config.confirm_run ? "on" : "off"), (LONG)(config.confirm_fetch ? "on" : "off"));
 }
 
 static void show_settings(void)
@@ -803,6 +804,7 @@ static void show_settings(void)
     Printf("Answers      up to %ld tokens\n", config_answer_limit(context));
     Printf("Show thinking %s\n", (LONG)(config.show_thinking ? "on" : "off"));
     show_confirm("Confirm      ");
+    Printf("AmiSSL       %s\n", (LONG)(has_tls ? "found" : "not found"));
     Printf("MicroPython  %s\n", (LONG)(has_python ? "found" : "not found"));
     Printf("vbcc         %s\n", (LONG)(has_vbcc ? "found" : "not found"));
     Printf("Autodocs     %s\n", (LONG)(has_autodocs ? config.autodocs : "not found"));
@@ -839,7 +841,7 @@ static void command(char *s)
         if (!error) Printf("Show thinking: %s\n", (LONG)(config.show_thinking ? "on" : "off"));
     } else if (same_word(s, "/confirm")) {
         if (*value && !(error = config_set("CONFIRM", value)))
-            config.confirm_run = config.confirm;
+            config.confirm_run = config.confirm_fetch = config.confirm;
         if (!error) show_confirm("Confirm: ");
     } else if (same_word(s, "/settings")) show_settings();
     else {
@@ -935,6 +937,7 @@ static void show_logo(BOOL has_network)
           "| |_| | |_| | |  | |_| | |__| (_) | (_| |  __/   Built on " BUILD_DATE "\n"
           " \\____|\\__,_|_|   \\__,_|\\____\\___/ \\__,_|\\___|   For " BUILD_CPU " and up\n\n");
     Printf("bsdsocket.library  %s\n", (LONG)(has_network ? "true" : "false"));
+    Printf("AmiSSL (HTTPS)     %s\n", (LONG)(has_tls ? "true" : "false"));
     Printf("MicroPython        %s\n", (LONG)(has_python ? "true" : "false"));
     Printf("vbcc (C compiler)  %s\n", (LONG)(has_vbcc ? "true" : "false"));
     Printf("NDK Autodocs       %s\n", (LONG)(has_autodocs ? "true" : "false"));
@@ -976,12 +979,14 @@ int main(void)
     else {
         BOOL chat = !a[A_PROMPT] || !*(char *)a[A_PROMPT], has_network = network_available();
 
+        has_tls = tls_available();
         has_python = found("Which >NIL: micropython");
         has_vbcc = found("Which >NIL: vc");
         find_drawer();
         if (!find_guides(has_vbcc, has_python)) print("Not enough memory for the guides.\n");
         if (chat) show_logo(has_network);
         if (query_server()) status = chat ? chat_loop() : ask((char *)a[A_PROMPT]);
+        network_end();
         DeletePool(pool);
     }
     FreeArgs(ra);

@@ -6,6 +6,8 @@
 #include "../src/text.h"
 #include "../src/history.h"
 #include "../src/config.h"
+#include "../src/url.h"
+#include "../src/html.h"
 
 static long mem_used;
 void *mem_alloc(unsigned long n) { mem_used += n; return malloc(n); }
@@ -23,6 +25,41 @@ static const char *summary(void)
     }
     *p = 0;
     return s;
+}
+static char page[2000];
+static void to_page(char c) { size_t n = strlen(page); if (n < sizeof page - 1) page[n] = c; }
+static const char *html(const char *p)
+{
+    memset(page, 0, sizeof page);
+    static struct url here;
+    url_parse(&here, "http://h.i:81/d/e");
+    html_start(to_page, &here);
+    while (*p) html_byte(*p++);
+    html_end();
+    return page;
+}
+static struct url web;
+static const char *address(const char *error)
+{
+    static char t[1200];
+    if (error) return error;
+    snprintf(t, sizeof t, "%d %s %ld %s", web.tls, web.host, web.port, web.path);
+    return t;
+}
+static const char *stripped(const char *p)
+{
+    static char t[100];
+    strcpy(t, p);
+    t[strip_sequences(t, strlen(t))] = 0;
+    return t;
+}
+static const char *guessed(const char *p)
+{
+    static char t[100];
+    struct guess g = { { 0 }, 0, 0 };
+    *t = 0;
+    do strcat(t, guess_utf8(&g, *p)); while (*p++);
+    return t;
 }
 static void fill(int n)
 {
@@ -170,6 +207,37 @@ int main(void)
     check("answer limit", config_answer_limit(16384) == 4096 && config_answer_limit(8192) == 2048
           && config_answer_limit(131072) == 4096 ? "ok" : "", "ok");
     check("confirm", config_set("CONFIRM", "maybe"), "expected on or off");
+    check("lha codes", stripped("files OK.\x9B" "K\n\x9B p\x9B" "27mend"), "files OK.\nend");
+    check("esc codes", stripped("a\x1B[1;33mb\x1B" "cd\x9B"), "abd");
+    check("utf-8 kept", guessed("\xC3\xA9t\xC3\xA9 \xE2\x82\xAC"), "\xC3\xA9t\xC3\xA9 \xE2\x82\xAC");
+    check("latin-1 guessed", guessed("\xE9t\xE9 \xE0"), "\xC3\xA9t\xC3\xA9 \xC3\xA0");
+    check("url", address(url_parse(&web, "http://m68k.aminet.net")), "0 m68k.aminet.net 80 /");
+    check("url https", address(url_parse(&web, "HTTPS://a.b:8443/x y?q=\xC3\xA9#part")), "1 a.b 8443 /x%20y?q=%C3%A9");
+    check("url injection", address(url_parse(&web, "http://a/b\r\nX: y")), "0 a 80 /b%0D%0AX:%20y");
+    check("url host injection", url_parse(&web, "http://a\r\nb/") ? "refused" : "", "refused");
+    check("url user", url_parse(&web, "http://me@host/") ? "refused" : "", "refused");
+    check("url no scheme", url_parse(&web, "aminet.net/x"), "the address must start with http:// or https://");
+    check("url port", url_parse(&web, "http://a:0/"), "bad port number in this address");
+    url_parse(&web, "https://a.b/one/two/three?x=1");
+    check("follow relative", address(url_follow(&web, "../four?y")), "1 a.b 443 /one/four?y");
+    check("follow query", address(url_follow(&web, "?z=2")), "1 a.b 443 /one/four?z=2");
+    check("follow root", address(url_follow(&web, "/r/./s")), "1 a.b 443 /r/s");
+    check("follow above root", address(url_follow(&web, "/../../t")), "1 a.b 443 /t");
+    check("follow same scheme", address(url_follow(&web, "//c.d/u")), "1 c.d 443 /u");
+    check("follow other site", address(url_follow(&web, "http://e.f/v")), "0 e.f 80 /v");
+    check("follow mail", url_follow(&web, "mailto:x@y"), "this kind of address is not supported");
+    check("html", html("<!DOCTYPE html><html><head><title>A &amp; B</title><style>p{a:b}</style></head>"
+                       "<body><p>Hello\n  <b>big</b> world</p><script>if (a<b) x='</p>';</script><p>End"),
+          "A & B\nHello big world\nEnd\n");
+    check("html link", html("<a class=\"x y\" href=\"/s?a=1&amp;b=2\">Next</a> <a href='#top'>Top</a> <a href=z><img></a>."),
+          "Next <http://h.i:81/s?a=1&b=2> Top .\n");
+    check("html table", html("<table><tr><td>a<td>b</tr><tr><td>c</td><td>d</td></tr></table>"), "a | b\nc | d\n");
+    check("html list", html("<ul><li><p>one<li></li><li>two</ul>"), "- one\n- two\n");
+    check("html pre", html("x<pre>a  b\n c</pre>y"), "x\na  b\n c\ny\n");
+    check("html entities", html("&eacute;&#233;&#xE9; &unknown; a&b &lt;p&gt; 1 < 2"),
+          "\xC3\xA9\xC3\xA9\xC3\xA9 &unknown; a&b <p> 1 < 2\n");
+    check("html comment", html("a<!-- <p>no > -- x --><!---->b"), "ab\n");
+    check("html quotes", html("<img alt=\"a > b\">c <p title=it's>d"), "c\nd\n");
     {   /* the file shipped with the program must be valid */
         FILE *f = fopen("GuruCode.conf", "r");
         char line[256]; const char *e = f ? NULL : "missing";

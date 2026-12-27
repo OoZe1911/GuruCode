@@ -11,8 +11,9 @@ extern BOOL interrupted;
 extern LONG recv_count;                       /* number of recv() calls */
 
 BOOL network_available(void);               /* is there a bsdsocket.library? */
-BOOL network_open(const char *host, LONG port);
+BOOL network_open(const char *host, LONG port, BOOL tls);
 void network_close(void);                    /* safe if nothing is open */
+void network_end(void);                      /* before leaving the program */
 
 /* Sending: everything goes through a small buffer. Between count_begin and
    count_end nothing is sent, only the size is measured. */
@@ -24,6 +25,9 @@ void put_json(const char *utf8);           /* contents of a JSON string */
 BOOL put_flush(void);                        /* flushes the buffer; FALSE on failure */
 
 LONG response_status(void);                  /* HTTP status, or -1 */
+extern char response_type[64];               /* Content-Type; both may be empty */
+extern char response_location[900];          /* where a redirection leads */
+extern LONG response_size;                   /* of the body, -1 if unknown */
 /* Next byte of the body; -1 at the end or on failure (network_error). */
 LONG response_byte(void);
 
