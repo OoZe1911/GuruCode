@@ -6,8 +6,9 @@
 enum thinking { THINK_OFF, THINK_LOW, THINK_MEDIUM, THINK_HIGH };
 
 /* The first two speak Chat Completions, the older protocol of OpenAI, with their
-   own additions. OPENAI uses Responses: its models only think there with tools. */
-enum provider { LLAMACPP, OLLAMA, OPENAI };
+   own additions. OPENAI uses Responses: its models only think there with tools.
+   CLAUDE uses Messages, the protocol of Anthropic. */
+enum provider { LLAMACPP, OLLAMA, OPENAI, CLAUDE };
 
 struct config {
     int provider;

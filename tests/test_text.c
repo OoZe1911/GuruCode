@@ -164,6 +164,13 @@ int main(void)
     history_add(RESULT, "A"); history_add(THOUGHT, "u"); history_add(MODEL, "m");
     history_remove_thoughts();
     check("thoughts removed", summary(), "U1AaRAMm");
+    {
+        struct message *last = history_last();
+
+        history_add(THOUGHT, "t"); history_add(MODEL, "n"); history_add(CALL, "b");
+        history_drop_turn(last);
+        check("turn dropped", summary(), "U1AaRAMmMn");
+    }
     history_clear();
     check("complet", json_is_complete(" {\"a\":\"}\",\"b\":[1]} ") ? "oui" : "non", "oui");
     check("incomplet", json_is_complete("{\"a\":\"b}") || json_is_complete("{\"a\":[1}") || json_is_complete("") ? "oui" : "non", "non");
@@ -182,7 +189,7 @@ int main(void)
         check("budget low", config_think_budget(100000) == 512 ? "ok" : "", "ok");
         check("provider", config_set("PROVIDER", "Ollama"), NULL);
         check("provider name", config_provider_name(), "ollama");
-        check("bad provider", config_set("PROVIDER", "x"), "expected LLAMACPP, OLLAMA or OPENAI");
+        check("bad provider", config_set("PROVIDER", "x"), "expected LLAMACPP, OLLAMA, OPENAI or CLAUDE");
         check("endpoint", config_set("ENDPOINT", "http://mac.local:1234/v1/"), NULL);
         check("host", config.host, "mac.local");
         check("path", config.path, "/v1");

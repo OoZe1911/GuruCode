@@ -27,8 +27,8 @@ You have about 50 MB of free memory.
 The model itself does not run on the Amiga. It runs on another computer of your
 network, or on an internet service.
 
-GuruCode is written in C. The program is about 75 KB, and the longest work
-measured so far took less than 40 KB for the conversation and its buffers, not
+GuruCode is written in C. The program is about 80 KB, and the longest work
+measured so far took less than 60 KB for the conversation and its buffers, not
 counting a 64 KB stack and AmiSSL.
 
 **Status:** young project, version 0.9. So far it has only been tested under
@@ -43,14 +43,15 @@ Required:
 - a model that can call tools, on one of these:
   - [llama.cpp](https://github.com/ggml-org/llama.cpp) (`llama-server`)
   - [Ollama](https://ollama.com)
-  - the OpenAI API, with your own key (this one also needs AmiSSL)
+  - the API of Anthropic (Claude) or OpenAI, with your own key (these two also
+    need AmiSSL)
 
 Recommended, **but not required**. GuruCode looks for them when it starts, shows
 what it found, and works without them:
 
 | Software | What it adds |
 |---|---|
-| [AmiSSL](https://github.com/jens-maus/amissl) 6.1 or later | HTTPS: the OpenAI API, and secure internet pages and downloads |
+| [AmiSSL](https://github.com/jens-maus/amissl) 6.1 or later | HTTPS: Claude, OpenAI, and secure internet pages and downloads |
 | [MicroPython](https://github.com/OoZe1911/micropython-amiga-port) | The model can write and run small scripts, for example to calculate |
 | [vbcc](http://www.compilers.de/vbcc.html) | The model can write, compile and correct C programs |
 
@@ -63,7 +64,7 @@ There is no ready-made archive yet: see [Building](#building). Then copy these t
 one drawer of the Amiga:
 
 - `build/GuruCode`
-- `GuruCode.conf`, and `openai.conf` if you use OpenAI
+- `GuruCode.conf`, and `claude.conf` or `openai.conf` if you use these services
 - the `Guides` drawer
 
 ## Settings
@@ -83,16 +84,18 @@ the model and the size of its context are read from the server.
 **Ollama:** `MODEL` is required, and the default context of Ollama is often too
 small. At least 16384 tokens (`num_ctx`) are advised.
 
-**OpenAI:** use `openai.conf`, and put your key alone on the first line of a file
-named `GuruCode.key`, beside the program:
+**Claude and OpenAI:** put your key alone on the first line of a file beside the
+program, named `GuruCode.anthropic.key` for Claude or `GuruCode.key` for OpenAI,
+then use the settings of that service:
 
 ```
+GuruCode CONFIG claude.conf
 GuruCode CONFIG openai.conf
 ```
 
-Every request is paid for, so set a spending limit on your account. The key is
+`/model list` shows the models you can use. Every request is paid for, so set a spending limit on your account. The key is
 only sent over HTTPS, with the certificate of the server checked. The file tools
-refuse to open that file, and the key is masked in the results of the other
+refuse to open any `.key` file, and the key is masked in the results of the other
 tools. This lowers the risk but cannot remove it: use a key made for GuruCode
 only.
 

@@ -11,7 +11,7 @@ struct config config = {
     AUTODOCS_DEFAULT, 0, 0, "PROGDIR:GuruCode.key"
 };
 
-static const char *const providers[] = { "llamacpp", "ollama", "openai" };
+static const char *const providers[] = { "llamacpp", "ollama", "openai", "claude" };
 static const char *const levels[] = { "off", "low", "medium", "high" };
 
 static char lower(char c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
@@ -100,12 +100,12 @@ static const char *set_provider(const char *value)
 {
     int i;
 
-    for (i = LLAMACPP; i <= OPENAI; i++)
+    for (i = LLAMACPP; i <= CLAUDE; i++)
         if (same_word(value, providers[i])) {
             config.provider = i;
             return NULL;
         }
-    return "expected LLAMACPP, OLLAMA or OPENAI";
+    return "expected LLAMACPP, OLLAMA, OPENAI or CLAUDE";
 }
 
 static const char *set_temperature(const char *value)

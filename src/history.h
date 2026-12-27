@@ -5,7 +5,9 @@
 /* CALL: a tool call from the model, `text` holds its arguments (JSON).
    RESULT: what the tool returned, linked to its call by `number`.
    THOUGHT: encrypted thinking that the service wants back with the results of
-   the calls that follow it, one item per line. */
+   the calls that follow it, unchanged. OpenAI: one item per line. Claude: the
+   signature on the first line, then the summary; or an empty line, then data.
+   For Claude a CALL starts with its identifier, on a line of its own. */
 enum role { USER, MODEL, CALL, RESULT, THOUGHT };
 
 struct message {
@@ -26,6 +28,8 @@ struct message *history_last(void);
 struct message *history_add(enum role role, const char *text);
 void history_remove_last(void);
 void history_remove_thoughts(void);
+/* Removes what follows `last`, except the text of the model. */
+void history_drop_turn(struct message *last);
 void history_clear(void);
 
 /* Forgets the oldest part in one go, until the size drops below `target` bytes

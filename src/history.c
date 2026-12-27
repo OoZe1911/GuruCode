@@ -75,6 +75,15 @@ void history_remove_thoughts(void)
         else l = &(*l)->next;
 }
 
+void history_drop_turn(struct message *last)
+{
+    struct message **l = &last->next;
+
+    while (*l)
+        if ((*l)->role != MODEL) remove_message(l);
+        else l = &(*l)->next;
+}
+
 void history_clear(void) { while (head) remove_message(&head); }
 
 /* True if we can cut between `before` and `m` without separating a call from its

@@ -121,7 +121,11 @@ static struct buffer received, answer;         /* received line; text from the m
 /* Tools called in the current answer. Any beyond this are ignored: seeing no
    result for them, the model will ask again. */
 #define MAX_CALLS 8
-static struct { struct buffer arguments; short tool; } calls[MAX_CALLS];
+static struct {
+    struct buffer arguments;
+    short tool, number;                     /* number: see struct message */
+    short start;                            /* of the arguments, after an identifier */
+} calls[MAX_CALLS];
 static int call_count;
 
 /* --- Display --- */
@@ -149,7 +153,8 @@ static const char prefilling[] = "Prefilling... ";    /* reading what we sent */
 static const char thinking[] = "Thinking... ";
 static const char calling[] = "Calling a tool... ";   /* long if it writes a file */
 
-static BOOL thinking_shown, line_open;     /* as text; unfinished line */
+static BOOL thinking_shown, line_open;     /* as text; something was written */
+static int line_ends;                       /* received, shown only before more text */
 
 static void show_thinking(BOOL start)
 {
@@ -157,6 +162,7 @@ static void show_thinking(BOOL start)
     if (start) {
         thinking_shown = config.show_thinking;
         line_open = FALSE;
+        line_ends = 0;
         show_note(thinking_shown ? NULL : thinking);
         if (thinking_shown) print_escape(THINKING_STYLE);
     } else if (thinking_shown) {
@@ -173,10 +179,12 @@ static void show_thought(char *t)
     char *end, next;
 
     if (!console || !thinking_shown) return;
-    if (!line_open) while (*t == '\n') t++;     /* no empty line at the top */
+    for (; *t == '\n'; t++) if (line_open) line_ends++;   /* no empty line at the top */
     if (!*t) return;
+    for (; line_ends; line_ends--) print("\n");
+    for (end = t + strlen(t); end[-1] == '\n'; *--end = 0) line_ends++;
+    line_open = TRUE;
     for (end = t + strlen(t); end > t && end[-1] != ' ' && end[-1] != '\n'; end--) ;
-    line_open = t[strlen(t) - 1] != '\n';
     if (end > t) {
         next = *end;
         *end = 0;
@@ -253,16 +261,22 @@ static void put_instructions(void)
     put_json(guides.t);
 }
 
-/* The same tools, without the "function" object around each one. */
-static void put_flat_tools(void)
+/* The same tools, without the "function" object around each one. `start` opens a
+   tool, `schema` is the name of its parameters. */
+static void put_flat_tools(const char *start, const char *schema)
 {
-    static const char open[] = "\"function\":{";
+    static const char open[] = "{\"type\":\"function\",\"function\":{";
+    static const char parameters[] = "\"parameters\"";
     const char *p = tools_json, *next;
 
     while ((next = strstr(p, open))) {
         put_part(p, next - p);
-        put("\"strict\":false,");
+        put(start);
         p = next + sizeof open - 1;
+        next = strstr(p, parameters);
+        put_part(p, next - p);
+        put(schema);
+        p = next + sizeof parameters - 1;
         /* Up to the end of this tool, less one brace. */
         next = strstr(p, "},{\"type\":\"function\"");
         if (!next) next = p + strlen(p) - 2;
@@ -331,8 +345,100 @@ static void put_responses_body(void)
         put("\"}");
     }
     put("],\"tools\":");
-    put_flat_tools();
+    put_flat_tools("{\"type\":\"function\",\"strict\":false,", "\"parameters\"");
     put("}");
+}
+
+/* Its identifier, or that of the call a result answers. */
+static void put_call_id(const struct message *m)
+{
+    const struct message *call = history_first();
+
+    while (call && (call->role != CALL || call->number != m->number)) call = call->next;
+    if (call) put_part(call->text, strcspn(call->text, "\n"));
+}
+
+static void put_claude_block(const struct message *m)
+{
+    const char *t = m->text;
+    size_t n = strcspn(t, "\n");            /* the first line, see history.h */
+
+    if (m->role == USER || m->role == MODEL) {
+        put("{\"type\":\"text\",\"text\":\"");
+        put_json(t);
+    } else if (m->role == RESULT) {
+        put("{\"type\":\"tool_result\",\"tool_use_id\":\"");
+        put_call_id(m);
+        put("\",\"content\":\"");
+        put_json(t);
+    } else if (m->role == CALL) {
+        put("{\"type\":\"tool_use\",\"id\":\"");
+        put_call_id(m);
+        put("\",\"name\":\"");
+        put(tool_name(m->tool));
+        put("\",\"input\":");
+        put(t + n + 1);
+        put("}");
+        return;
+    } else if (n) {
+        put("{\"type\":\"thinking\",\"thinking\":\"");
+        put_json(t + n + 1);
+        put("\",\"signature\":\"");
+        put_part(t, n);
+    } else {
+        put("{\"type\":\"redacted_thinking\",\"data\":\"");
+        put(t + 1);
+    }
+    put("\"}");
+}
+
+/* Two places to cache: the instructions, which never change, then the whole
+   conversation, for the next step. Tools come before the instructions. */
+static void put_claude_body(void)
+{
+    static const char cache[] = "\"cache_control\":{\"type\":\"ephemeral\"}";
+    const struct message *m;
+    LONG budget = config_think_budget(context);
+    int from_model = -1;                    /* the message being written */
+
+    put("{\"model\":\"");
+    put_json(config.model);
+    put("\",");
+    if (*config.temperature) {
+        put("\"temperature\":");
+        put(config.temperature);
+        put(",");
+    }
+    put(cache);
+    put(",\"stream\":true,\"max_tokens\":");      /* as for OpenAI */
+    put_number(4 * budget + config_answer_limit(context));
+    if (budget) {
+        put(",\"thinking\":{\"type\":\"adaptive\"");
+        if (config.show_thinking) put(",\"display\":\"summarized\"");
+        put("},\"output_config\":{\"effort\":\"");
+        put(config_thinking_name());
+        put("\"}");
+    } else put(",\"thinking\":{\"type\":\"disabled\"}");
+    put(",\"tools\":");
+    put_flat_tools("{", "\"input_schema\"");
+    put(",\"system\":[{\"type\":\"text\",\"text\":\"");
+    put_instructions();
+    put("\",");
+    put(cache);
+    put("}],\"messages\":[");
+    for (m = history_first(); m; m = m->next) {
+        int model = m->role != USER && m->role != RESULT;
+
+        if (model == from_model) put(",");
+        else {
+            if (from_model >= 0) put("]},");
+            put(model ? "{\"role\":\"assistant\",\"content\":["
+                      : "{\"role\":\"user\",\"content\":[");
+            from_model = model;
+        }
+        put_claude_block(m);
+    }
+    put("]}]}");
 }
 
 static void put_body(void)
@@ -343,6 +449,10 @@ static void put_body(void)
 
     if (config.provider == OPENAI) {
         put_responses_body();
+        return;
+    }
+    if (config.provider == CLAUDE) {
+        put_claude_body();
         return;
     }
     put("{");
@@ -410,7 +520,8 @@ static void put_request_line(const char *method, const char *path, const char *e
     }
     put(config.tls ? "\r\n" : "\r\nConnection: close\r\n");
     if (config.tls && *api_key) {           /* never without encryption */
-        put("Authorization: Bearer ");
+        put(config.provider == CLAUDE ? "anthropic-version: 2026-10-21\r\nx-api-key: "
+                                      : "Authorization: Bearer ");
         put(api_key);
         put("\r\n");
     }
@@ -424,7 +535,8 @@ static BOOL send_request(void)
     put_body();
     size = count_end();
 
-    put_request_line("POST ", config.path, config.provider == OPENAI ? "/responses" : "/chat/completions");
+    put_request_line("POST ", config.path, config.provider == OPENAI ? "/responses"
+                     : config.provider == CLAUDE ? "/messages" : "/chat/completions");
     put("Content-Type: application/json\r\nContent-Length: ");
     put_number(size);
     put("\r\n\r\n");
@@ -533,7 +645,9 @@ static LONG request(void)
 }
 
 static enum { WAITING, THINKING, ANSWERING } state;
-static BOOL done, cut;                      /* answer complete; by the token limit */
+static BOOL done, after_tool;              /* answer complete; it follows a result */
+static const char *stopped;                 /* why the answer is not whole, or NULL */
+static const char cut_short[] = "[Answer cut short: it reached the token limit.]\n";
 static struct buffer thoughts;              /* see THOUGHT */
 
 static void start_thinking(void)
@@ -551,19 +665,21 @@ static void start_call(void)
 /* A piece of the answer. FALSE if out of memory. */
 static BOOL receive_text(char *t)
 {
+    /* Claude wants its text back as it was. */
+    if (config.provider == CLAUDE && t && !buffer_add_text(&answer, t)) return FALSE;
     if (t && state != ANSWERING) while (*t == '\n') t++;
     if (!t || !*t) return TRUE;
     if (state == THINKING) show_thinking(FALSE);
     show_note(NULL);
     /* An empty line between what a tool answered and the model. */
-    if (state != ANSWERING && history_last()->role == RESULT) print("\n");
+    if (state != ANSWERING && after_tool) print("\n");
     state = ANSWERING;
     print(t);
     Flush(Output());
-    return buffer_add_text(&answer, t);
+    return config.provider == CLAUDE || buffer_add_text(&answer, t);
 }
 
-/* The two functions below read one line of the answer, and return FALSE if out
+/* The three functions below read one line of the answer, and return FALSE if out
    of memory. Numbers first: json_string modifies the line. */
 
 static BOOL receive_chunk(char *l)          /* Chat Completions */
@@ -576,7 +692,7 @@ static BOOL receive_chunk(char *l)          /* Chat Completions */
         processed_tokens = json_number(json_member(t, "prompt_n"));
     choice = json_element(json_member(l, "choices"), 0);
     t = json_member(choice, "finish_reason");
-    if (t && !strncmp(t, "\"length\"", 8)) cut = TRUE;
+    if (t && !strncmp(t, "\"length\"", 8)) stopped = cut_short;
     delta = json_member(choice, "delta");
     thought = json_member(delta, config.provider == OLLAMA ? "reasoning" : "reasoning_content");
     if (thought && *thought == '"') start_thinking();
@@ -625,13 +741,116 @@ static BOOL receive_event(char *l)          /* Responses */
         }
     } else if (is_text(type, "response.completed") || is_text(type, "response.incomplete")) {
         done = TRUE;
-        cut = is_text(type, "response.incomplete");
+        if (is_text(type, "response.incomplete")) stopped = cut_short;
         if ((t = json_member(json_member(l, "response"), "usage")) && *t == '{') {
             prompt_tokens = json_number(json_member(t, "input_tokens"));
             processed_tokens = prompt_tokens
                 - json_number(json_member(json_member(t, "input_tokens_details"), "cached_tokens"));
         }
     }
+    return TRUE;
+}
+
+/* Stores a call. FALSE if out of memory. */
+static BOOL store_call(int i)
+{
+    static short number;
+    struct buffer *a = &calls[i].arguments;
+    struct message *m;
+
+    /* A malformed argument would get the whole conversation refused. */
+    if (a->n <= (ULONG)calls[i].start || !json_is_complete(a->t + calls[i].start)) {
+        a->n = calls[i].start;
+        if (!buffer_add_text(a, "{}")) return FALSE;
+    }
+    if (!(m = history_add(CALL, a->t))) return FALSE;
+    m->tool = calls[i].tool;
+    m->number = calls[i].number = number++;
+    return TRUE;
+}
+
+/* Stores the text received. Nothing else than spaces is refused by Claude. */
+static BOOL store_answer(void)
+{
+    BOOL ok = !answer.n || !answer.t[strspn(answer.t, " \t\r\n")] || history_add(MODEL, answer.t);
+
+    answer.n = 0;
+    return ok;
+}
+
+/* Messages. The blocks are stored as they come: their order matters, as each
+   thinking block is only valid after what came before it. */
+static BOOL receive_claude(char *l)
+{
+    static enum { OTHER, TEXT, THINKING_BLOCK, REDACTED, TOOL_USE } block;
+    static struct buffer signature;
+    char *type = json_member(l, "type"), *delta = json_member(l, "delta"), *b, *kind, *t, *name;
+
+    if (is_text(type, "content_block_delta")) {
+        kind = json_member(delta, "type");
+        if (is_text(kind, "text_delta")) return receive_text(json_string(json_member(delta, "text")));
+        if (is_text(kind, "input_json_delta")) {
+            t = json_string(json_member(delta, "partial_json"));
+            return !t || block != TOOL_USE || buffer_add_text(&calls[call_count - 1].arguments, t);
+        }
+        if (is_text(kind, "signature_delta")) {
+            t = json_string(json_member(delta, "signature"));
+            return !t || buffer_add_text(&signature, t);
+        }
+        if (is_text(kind, "thinking_delta") && (t = json_string(json_member(delta, "thinking")))) {
+            if (!buffer_add_text(&thoughts, t)) return FALSE;
+            if (state == THINKING) show_thought(t);
+        }
+    } else if (is_text(type, "content_block_start")) {
+        b = json_member(l, "content_block");
+        kind = json_member(b, "type");
+        block = OTHER;
+        thoughts.n = signature.n = 0;
+        if (is_text(kind, "text")) {
+            block = TEXT;
+            if (state == ANSWERING) print("\n");
+        } else if (is_text(kind, "thinking")) {
+            block = THINKING_BLOCK;
+            start_thinking();
+        } else if (is_text(kind, "redacted_thinking")) {
+            block = REDACTED;
+            start_thinking();
+            t = json_string(json_member(b, "data"));
+            return !t || buffer_add_text(&thoughts, t);
+        } else if (is_text(kind, "tool_use") && call_count < MAX_CALLS) {
+            struct buffer *a = &calls[call_count].arguments;
+
+            block = TOOL_USE;
+            start_call();
+            name = json_member(b, "name");
+            t = json_string(json_member(b, "id"));
+            a->n = 0;
+            if (!buffer_add_text(a, t ? t : "") || !buffer_add(a, '\n')) return FALSE;
+            calls[call_count].start = a->n;
+            calls[call_count++].tool = (name = json_string(name)) ? tool_index(name) : UNKNOWN_TOOL;
+        }
+    } else if (is_text(type, "content_block_stop")) {
+        if (block == TEXT) return store_answer();
+        if (block == TOOL_USE) return store_call(call_count - 1);
+        if (block == THINKING_BLOCK && state == THINKING && !line_ends) show_thought("\n");
+        if (block == REDACTED || (block == THINKING_BLOCK && signature.n)) {
+            received.n = 0;                 /* this line is no longer useful */
+            return (!signature.n || buffer_add_text(&received, signature.t))
+                && buffer_add(&received, '\n')
+                && (!thoughts.n || buffer_add_text(&received, thoughts.t))
+                && history_add(THOUGHT, received.t);
+        }
+    } else if (is_text(type, "message_start")) {
+        b = json_member(json_member(l, "message"), "usage");
+        processed_tokens = json_number(json_member(b, "input_tokens"))
+            + json_number(json_member(b, "cache_creation_input_tokens"));
+        prompt_tokens = processed_tokens + json_number(json_member(b, "cache_read_input_tokens"));
+    } else if (is_text(type, "message_delta")) {
+        t = json_member(delta, "stop_reason");
+        if (is_text(t, "refusal")) stopped = "[The service declined this request.]\n";
+        else if (t && *t == '"' && !is_text(t, "end_turn") && !is_text(t, "tool_use")
+                 && !is_text(t, "stop_sequence")) stopped = cut_short;
+    } else if (is_text(type, "message_stop")) done = TRUE;
     return TRUE;
 }
 
@@ -649,7 +868,9 @@ static BOOL receive_answer(LONG code)
     int r;
 
     state = WAITING;
-    done = cut = FALSE;
+    done = FALSE;
+    stopped = NULL;
+    after_tool = history_last()->role == RESULT;
     if (code != 200) {
         show_note(NULL);
         if (code < 0) return FALSE;
@@ -671,7 +892,8 @@ static BOOL receive_answer(LONG code)
             server_error(error, 0);
             return FALSE;
         }
-        if (!(config.provider == OPENAI ? receive_event(l) : receive_chunk(l))) { r = -1; break; }
+        if (!(config.provider == OPENAI ? receive_event(l)
+              : config.provider == CLAUDE ? receive_claude(l) : receive_chunk(l))) { r = -1; break; }
     }
     if (state == THINKING) show_thinking(FALSE);
     show_note(NULL);
@@ -679,7 +901,7 @@ static BOOL receive_answer(LONG code)
     if (r < 0) print("Not enough memory to read the answer.\n");
     else if (network_error) return FALSE;
     else if (!done) print("The answer stopped before its end.\n");
-    else if (cut) print("[Answer cut short: it reached the token limit.]\n");
+    else if (stopped) print(stopped);
     else if (state != ANSWERING && !call_count) print("[Empty answer.]\n");
     else return TRUE;
     return FALSE;
@@ -794,8 +1016,8 @@ static LONG query_ollama(void)
     return n;
 }
 
-/* A service on the internet tells nothing useful. Same result. */
-static LONG query_openai(void)
+/* OpenAI or Claude, which are asked nothing here. Same result. */
+static LONG query_service(void)
 {
     const char *error = NULL;
 
@@ -809,12 +1031,12 @@ static LONG query_openai(void)
 
 /* Used when nobody tells. These models have room for much more, but the whole
    conversation is sent, and paid for, at every step. */
-#define OPENAI_CONTEXT 65536
+#define SERVICE_CONTEXT 65536
 
 /* Sets `context`. FALSE, with a message, if the server cannot be used. */
 static BOOL query_server(void)
 {
-    LONG announced = config.provider == OPENAI ? query_openai()
+    LONG announced = config.provider >= OPENAI ? query_service()
                    : config.provider == OLLAMA ? query_ollama() : query_llamacpp();
 
     if (announced < 0) return FALSE;
@@ -826,7 +1048,7 @@ static BOOL query_server(void)
     /* Never more than the server has; 8192 if nobody knows. */
     context = config.context;
     if (!context || (announced && context > announced))
-        context = announced ? announced : config.provider == OPENAI ? OPENAI_CONTEXT : 8192;
+        context = announced ? announced : config.provider >= OPENAI ? SERVICE_CONTEXT : 8192;
     tools_set_limit(context);
     return TRUE;
 }
@@ -860,8 +1082,12 @@ static void make_room(void)
         print("[Model context almost full: ");
         Printf("%ld", (LONG)n);
         print(" older messages forgotten.]\n");
+        /* Claude refuses thinking whose past has changed. */
+        if (config.provider == CLAUDE) history_remove_thoughts();
     }
 }
+
+static struct message *before_turn;         /* the last one we sent */
 
 /* Sends the conversation and receives one turn of the model. TRUE if complete. */
 static BOOL turn(void)
@@ -871,6 +1097,7 @@ static BOOL turn(void)
     BOOL ok;
 
     make_room();
+    before_turn = history_last();
     bytes = SENT_BYTES;
     prompt_tokens = processed_tokens = 0;
     answer.n = thoughts.n = 0;
@@ -889,37 +1116,23 @@ static BOOL turn(void)
     return ok;
 }
 
-/* Stores the calls, then runs each one. Every call must have its result, even
-   after a Ctrl-C. FALSE if we must stop here. */
+/* Runs each call. Every call must have its result, even after a Ctrl-C. FALSE if
+   we must stop here. */
 static BOOL run_calls(void)
 {
     static struct buffer result;
-    static short number;
-    short first = number;
     struct message *m;
     BOOL go_on = TRUE;
     int i;
 
     tool_refused = FALSE;
     for (i = 0; i < call_count; i++) {
-        struct buffer *a = &calls[i].arguments;
-
-        /* A malformed argument would get the whole conversation refused. */
-        if (!json_is_complete(a->n ? a->t : "")) {
-            a->n = 0;
-            if (!buffer_add_text(a, "{}")) return FALSE;
-        }
-        if (!(m = history_add(CALL, a->t))) goto full;
-        m->tool = calls[i].tool;
-        m->number = number++;
-    }
-    for (i = 0; i < call_count; i++) {
         const char *t = tool_refused ? "Not run: the user refused the previous change."
                                      : "Interrupted by the user.";
 
         if (go_on) {
             result.n = 0;
-            t = tool_run(calls[i].tool, calls[i].arguments.t, &result)
+            t = tool_run(calls[i].tool, calls[i].arguments.t + calls[i].start, &result)
                 ? result.t : "Error: not enough memory on the Amiga.";
             if (tool_refused) go_on = FALSE;    /* the user takes over */
             if (SetSignal(0, SIGBREAKF_CTRL_C) & SIGBREAKF_CTRL_C) {
@@ -929,18 +1142,27 @@ static BOOL run_calls(void)
             }
         }
         if (!(m = history_add(RESULT, t))
-            && !(m = history_add(RESULT, "Error: not enough memory."))) goto full;
-        m->number = first + i;
+            && !(m = history_add(RESULT, "Error: not enough memory."))) {
+            history_drop_turn(before_turn);     /* no call without a result */
+            print("Not enough memory to continue.\n");
+            return FALSE;
+        }
+        m->number = calls[i].number;
     }
     return go_on;
+}
 
-full:
-    /* No call without a result: remove this whole turn. */
-    while ((m = history_last()) && (m->role == CALL || m->role == RESULT)
-           && m->number >= first)
-        history_remove_last();
-    print("Not enough memory to continue.\n");
-    return FALSE;
+/* Stores what the model just sent; receive_claude already did it. */
+static BOOL store_turn(void)
+{
+    int i;
+
+    if (config.provider == CLAUDE) return TRUE;
+    if (call_count && thoughts.n && !history_add(THOUGHT, thoughts.t)) return FALSE;
+    if (!store_answer()) return FALSE;
+    for (i = 0; i < call_count; i++)
+        if (!store_call(i)) return FALSE;
+    return TRUE;
 }
 
 /* One request in UTF-8, then as many turns as the model needs tools; returns an
@@ -958,14 +1180,14 @@ static LONG exchange(const char *question)
     }
     do {
         ok = turn();
-        if (ok && call_count && thoughts.n && !history_add(THOUGHT, thoughts.t)) {
-            print("Not enough memory to continue.\n");
+        if (ok && !store_turn()) {
+            print("Not enough memory: this answer will not be remembered.\n");
             ok = FALSE;
         }
         /* An interrupted text is still useful, a tool call is not. */
-        if (answer.n && !history_add(MODEL, answer.t)) {
-            print("Not enough memory: this answer will not be remembered.\n");
-            ok = FALSE;
+        if (!ok) {
+            history_drop_turn(before_turn);
+            store_answer();
         }
     } while (ok && call_count && (ok = run_calls()));
 
@@ -1061,7 +1283,7 @@ static BOOL contains(const char *name, const char *text)
     return !*text;
 }
 
-/* The three servers answer in the same way. The list is not kept in memory. */
+/* Every server answers in the same way. The list is not kept in memory. */
 static void list_models(const char *text)
 {
     char name[sizeof config.model];
@@ -1069,7 +1291,7 @@ static void list_models(const char *text)
 
     SetSignal(0, SIGBREAKF_CTRL_C);
     show_note("Asking the server... ");
-    code = get(config.path, "/models");
+    code = get(config.path, config.provider == CLAUDE ? "/models?limit=1000" : "/models");
     show_note(NULL);
     if (code == 200) {
         while (skip_to("\"id\"") && skip_to("\"")) {

@@ -9,7 +9,9 @@ extern char api_key[300];                   /* empty if there is none */
 
 /* Reads KEYFILE. Returns NULL, or what is wrong. */
 const char *key_load(void);
+/* This file, or the key of another service: any name in .key. */
 BOOL is_key_file(const char *latin1);
-void hide_key(struct buffer *text);         /* replaces it with stars */
+/* Replaces it with stars, and whatever looks like the key of another service. */
+void hide_key(struct buffer *text);
 
 #endif

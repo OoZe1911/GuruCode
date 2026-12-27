@@ -8,7 +8,7 @@ l'utilisateur : rester simple, à l'opposé d'Amicode, jugé trop complexe.
 Projet créé le 24/12/2026. État (version 0.9, 27/12/2026) : conversation suivie
 avec oubli par blocs, boucle d'agent, réglages, et les cinq outils `read`,
 `write`, `edit`, `run` et `fetch`, avec confirmation ; MicroPython et vbcc signalés au
-modèle s'ils sont installés ; services llama.cpp et Ollama. Le `CLAUDE.md` du dossier parent décrit la machine cible
+modèle s'ils sont installés ; services llama.cpp, Ollama, OpenAI et Claude. Le `CLAUDE.md` du dossier parent décrit la machine cible
 (THEA1200, AmigaOS 3.2.3, RTG, 156 Mo) et les moyens de test ; il est chargé automatiquement.
 
 ## Cible
@@ -72,9 +72,9 @@ modèle s'ils sont installés ; services llama.cpp et Ollama. Le `CLAUDE.md` du 
 Décision de l'utilisateur (26/12/2026) : llama.cpp, Ollama, les services au
 protocole d'OpenAI, et Claude avec son propre protocole. Étapes : 1. `PROVIDER` et
 Ollama (fait) ; 2. AmiSSL et clef API (fait avec OpenAI) ; 3. protocole de
-Claude, dont le cache des consignes.
+Claude, dont le cache des consignes (fait).
 
-- `PROVIDER = LLAMACPP`, `OLLAMA` ou `OPENAI` : les deux premiers parlent `chat/completions`, l'ancien protocole d'OpenAI. Ce qui
+- `PROVIDER = LLAMACPP`, `OLLAMA`, `OPENAI` ou `CLAUDE` : les deux premiers parlent `chat/completions`, l'ancien protocole d'OpenAI. Ce qui
   est propre à chacun est dans `put_body`, `query_llamacpp` et `query_ollama`.
 - Ollama : `MODEL` obligatoire. Au démarrage, le modèle est chargé (`/api/generate`
   sans question), puis son contexte est lu dans `/api/ps`. Il ne se règle que dans
@@ -134,8 +134,28 @@ Claude, dont le cache des consignes.
   sans tenir compte des majuscules, affichée au fil de l'eau sans être gardée.
 - Contexte de `gpt-6-luna` : 1,05 million de tokens d'après la documentation, que le
   service n'annonce pas ; 65 536 par défaut dans GuruCode, pour le coût et la durée d'envoi.
-- Clef (`src/key.c`) : `KEYFILE`, `PROGDIR:GuruCode.key` par défaut, refusé par les
-  outils sur fichiers ; masquée dans les résultats d'outils. Essayer cette protection
+- `PROVIDER = CLAUDE` (27/12/2026) : protocole Messages d'Anthropic
+  (`put_claude_body`, `receive_claude`), réglages dans `claude.conf`, clef dans
+  `GuruCode.anthropic.key`, `anthropic-version: 2026-10-21`. Règle du service : chaque
+  bloc de réflexion est signé et n'est valable que si rien n'a changé avant lui
+  (consignes, outils, messages) ; sinon erreur 400 (Opus 5.6). D'où : les blocs vont dans
+  l'historique dans l'ordre reçu, texte et identifiants d'appel compris ; toute la
+  réflexion est retirée à la fin de chaque demande et après chaque oubli.
+- Cache de Claude : une marque après les consignes, une sur la fin de la conversation.
+  Mesuré : 82 à 720 tokens nouveaux par étape sur 2 400 à 3 400 (1 818 sur 5 485 après
+  une longue réflexion).
+- Opus 5.6, Sonnet 5.6 et Fable 5.2 refusent `THINKING = OFF` d'après la documentation ;
+  aucun n'accepte `TEMPERATURE`. Haiku 4.5 et plus anciens : réflexion sous une autre
+  forme, non prévue. Un refus de répondre (`refusal`) est signalé ; le passage automatique
+  à un autre modèle (`fallbacks`) n'est pas demandé.
+- Essais sous WinUAE le 27/12/2026 : `claude-haiku-5-5` (Kickstart et mémoire, 0,9 s puis
+  1,7 s) ; `claude-opus-5-6` (somme de nombres premiers en C puis en MicroPython, six
+  reines avec réflexion renvoyée) réussis. Ordre des blocs, réflexion masquée, refus,
+  réponse coupée et oubli : vérifiés avec un faux service local sur le Mac, qui
+  contrôlait les signatures. OpenAI et gemma revérifiés ensuite, Ollama non.
+- Clef (`src/key.c`) : `KEYFILE`, `PROGDIR:GuruCode.key` par défaut. Tout fichier en
+  `.key` est refusé par les outils sur fichiers ; la clef chargée et tout mot de 20
+  caractères ou plus en `sk-` sont masqués dans les résultats d'outils. Essayer cette protection
   avec une fausse clef et le modèle local, jamais avec la vraie. L'utilisateur la tape
   lui-même dans son fichier : ne jamais l'afficher ni l'enregistrer dans git. Modèle de code : `modssl.c` du portage MicroPython ; il
   ne semble pas vérifier les certificats, à ne pas reproduire.
@@ -160,7 +180,8 @@ Claude, dont le cache des consignes.
   densité (tokens par octet) est mesurée à chaque réponse.
 - Un résultat d'outil est limité à un quart du contexte environ ; au-delà, le
   modèle est invité à relire avec `line=N`.
-- La réflexion du modèle n'est jamais gardée, sauf chez OpenAI le temps d'une demande.
+- La réflexion du modèle n'est jamais gardée, sauf chez OpenAI et Claude le temps d'une
+  demande.
 - Langue (décision de l'utilisateur, 24/12/2026) : commandes (`/new`, `/quit` ou `/exit`,
   `/help`), options et textes à l'écran en anglais, comme Pi, OpenCode ou
   Claude Code ; textes destinés au modèle en anglais aussi, avec la consigne de
