@@ -311,6 +311,13 @@ Claude, dont le cache des consignes.
 - Pour un long calcul lancé par GuruCode : `ChangeTaskPri -1` dans le Shell avant,
   la commande en hérite et l'écran reste visible par VNC.
 
+- vbcc avec AmiSSL 6.2 (essayé sous WinUAE le 27/12/2026, `src/tls.c` compris) : le
+  `inline/amissl_protos.h` du kit a une ligne mal générée (16002) et demande 7 minutes
+  de lecture avant l'erreur. Remplacer `proto/amissl.h` par un petit fichier qui ne
+  reprend que les fonctions utiles : 2 min 20 par source, à cause de `ssl.h`.
+  Inclure `utility/tagitem.h` avant. Exemple : `HDWine/GuruCode/AmiSSL-vbcc`. GuruCode
+  reste compilé par GCC sur le Mac.
+
 ## Guides (décidé avec l'utilisateur le 26/12/2026)
 
 - Répertoire `Guides`, à côté du programme (`PROGDIR:Guides`), à copier avec lui :
