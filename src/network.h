@@ -11,7 +11,12 @@ extern BOOL interrupted;
 extern LONG recv_count;                       /* number of recv() calls */
 
 BOOL network_available(void);               /* is there a bsdsocket.library? */
+/* If the connection kept is to the same server, it is used again and
+   `network_reused` is true: the server may have closed it since. */
 BOOL network_open(const char *host, LONG port, BOOL tls);
+extern BOOL network_reused;
+/* Instead of network_close, after an answer: opening HTTPS takes seconds. */
+void network_keep(void);
 void network_close(void);                    /* safe if nothing is open */
 void network_end(void);                      /* before leaving the program */
 

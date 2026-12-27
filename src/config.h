@@ -5,14 +5,14 @@
 
 enum thinking { THINK_OFF, THINK_LOW, THINK_MEDIUM, THINK_HIGH };
 
-/* Both speak the protocol of OpenAI, with their own additions. */
-enum provider { LLAMACPP, OLLAMA };
+/* All speak the protocol of OpenAI, the first two with their own additions. */
+enum provider { LLAMACPP, OLLAMA, OPENAI };
 
 struct config {
     int provider;
     char host[64], path[64];                /* from ENDPOINT; path without final / */
     long port;
-    char model[64];                         /* empty: not sent; required by Ollama */
+    char model[64];                         /* empty: not sent; required by the others */
     long context;                           /* 0: ask the server */
     int thinking;
     long think_tokens, answer_tokens;
@@ -23,6 +23,8 @@ struct config {
     int confirm_fetch;                      /* ask before going on the internet */
     char autodocs[128];                     /* drawer of the NDK documentation */
     int show_thinking;                      /* its text, not only "Thinking..." */
+    int tls;                                /* ENDPOINT is in https */
+    char key_file[128];                     /* holds the key of an internet service */
 };
 
 extern struct config config;

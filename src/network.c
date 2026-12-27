@@ -13,12 +13,15 @@
 
 struct Library *SocketBase;
 const char *network_error;
-BOOL interrupted;
+BOOL interrupted, network_reused;
 LONG recv_count;
 char response_type[64], response_location[900];
 LONG response_size;
 
 static LONG sock = -1;
+static char open_host[128];
+static LONG open_port;
+static BOOL will_close, ended;              /* told by the server; answer read to its end */
 static BOOL secure, keep_library;            /* AmiSSL holds bsdsocket.library */
 
 static char output[1024];
@@ -58,6 +61,9 @@ BOOL network_open(const char *host, LONG port, BOOL tls)
     interrupted = FALSE;
     output_len = input_len = input_pos = 0;
     counting = FALSE;
+    network_reused = sock >= 0 && port == open_port && tls == secure && !strcmp(host, open_host);
+    if (network_reused) return TRUE;
+    network_close();
     if (!SocketBase && !(SocketBase = OpenLibrary("bsdsocket.library", 4)))
         return fail("No bsdsocket.library: the network is not running.");
 
@@ -79,6 +85,9 @@ BOOL network_open(const char *host, LONG port, BOOL tls)
         secure = keep_library = TRUE;
         if ((error = tls_open(SocketBase, sock, host))) return fail(error);
     }
+    if (strlen(host) < sizeof open_host) strcpy(open_host, host);
+    else *open_host = 0;
+    open_port = port;
     return TRUE;
 }
 
@@ -92,6 +101,15 @@ void network_close(void)
         CloseLibrary(SocketBase);
         SocketBase = NULL;
     }
+}
+
+void network_keep(void)
+{
+    int i;
+
+    /* The end of the answer is usually waiting, after its last useful byte. */
+    for (i = 0; i < 1024 && !ended && response_byte() >= 0; i++) ;
+    if (!ended || will_close || network_error) network_close();
 }
 
 void network_end(void)
@@ -213,7 +231,7 @@ LONG response_status(void)
     const char *v;
     LONG code;
 
-    chunked = FALSE;
+    chunked = will_close = ended = FALSE;
     left = -1;
     *response_type = *response_location = 0;
     if (!read_line(l, sizeof l)) return -1;
@@ -228,6 +246,7 @@ LONG response_status(void)
         if ((v = header_value(l, "content-length:"))) left = atol(v);
         else if ((v = header_value(l, "transfer-encoding:")) && header_value(v, "chunked"))
             chunked = TRUE;
+        else if ((v = header_value(l, "connection:"))) will_close = header_value(v, "close") != NULL;
         else if ((v = header_value(l, "content-type:"))) copy_value(response_type, sizeof response_type, v);
         else if ((v = header_value(l, "location:"))) copy_value(response_location, sizeof response_location, v);
     }
@@ -247,12 +266,17 @@ LONG response_byte(void)
         if (!*l && !read_line(l, sizeof l)) return -1;  /* end of the previous chunk */
         left = strtol(l, NULL, 16);
         if (left <= 0) {
+            while (read_line(l, sizeof l) && *l) ;      /* what follows the last chunk */
+            ended = !network_error;
             chunked = FALSE;
             left = 0;
             return -1;
         }
     }
-    if (left == 0) return -1;
+    if (left == 0) {
+        ended = TRUE;
+        return -1;
+    }
     if ((c = next_byte()) < 0) {
         if (left > 0) fail("Incomplete answer from the server.");
         return -1;

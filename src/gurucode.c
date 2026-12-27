@@ -14,6 +14,7 @@
 #include "history.h"
 #include "json.h"
 #include "tools.h"
+#include "key.h"
 #include "network.h"
 #include "text.h"
 #include "tls.h"
@@ -257,8 +258,15 @@ static void put_body(void)
         put(config.temperature);
         put(",");
     }
-    put("\"max_tokens\":");
-    put_number(budget + config_answer_limit(context));
+    if (config.provider == OPENAI) {
+        /* The thinking counts too, and only follows a named level: leave it room,
+           or it would use up the whole answer. */
+        put("\"max_completion_tokens\":");
+        put_number(4 * budget + config_answer_limit(context));
+    } else {
+        put("\"max_tokens\":");
+        put_number(budget + config_answer_limit(context));
+    }
     put(",\"stream\":true,\"stream_options\":{\"include_usage\":true}"
          ",\"messages\":[{\"role\":\"system\",\"content\":\"");
     put_json(system_prompt);
@@ -283,6 +291,12 @@ static void put_body(void)
     }
     put("],\"tools\":");
     put(tools_json);
+    if (config.provider == OPENAI) {
+        put(",\"reasoning_effort\":\"");
+        put(budget ? config_thinking_name() : "none");
+        put("\"}");
+        return;
+    }
     if (config.provider == OLLAMA) {
         /* It has no limit in tokens, and adapts a level the model does not have.
            Some models follow the levels without telling so. */
@@ -310,9 +324,16 @@ static void put_request_line(const char *method, const char *path, const char *e
     put(end);
     put(" HTTP/1.1\r\nHost: ");
     put(config.host);
-    put(":");
-    put_number(config.port);
-    put("\r\nConnection: close\r\n");
+    if (config.port != (config.tls ? 443 : 80)) {
+        put(":");
+        put_number(config.port);
+    }
+    put(config.tls ? "\r\n" : "\r\nConnection: close\r\n");
+    if (config.tls && *api_key) {           /* never without encryption */
+        put("Authorization: Bearer ");
+        put(api_key);
+        put("\r\n");
+    }
 }
 
 static BOOL send_request(void)
@@ -360,6 +381,17 @@ static int read_body_line(void)
     return 1;
 }
 
+/* The whole answer in `received`: an error may take several lines. */
+static BOOL read_error_body(void)
+{
+    LONG c;
+
+    received.n = 0;
+    while (received.n < 4000 && (c = response_byte()) >= 0)
+        if (!buffer_add(&received, c)) return FALSE;
+    return received.n > 0;
+}
+
 static void server_error(char *json, LONG code)
 {
     char *error = json_member(json, "error");
@@ -402,26 +434,41 @@ static BOOL receive_calls(char *array)
     return TRUE;
 }
 
+/* Sends the conversation. Returns the HTTP code of the answer, or -1. */
+static LONG request(void)
+{
+    LONG code = -1;
+
+    do {
+        if (config.tls) show_note("Connecting... ");
+        if (!network_open(config.host, config.port, config.tls)) break;
+        show_note(prefilling);
+        if (send_request() && (code = response_status()) > 0) return code;
+        network_close();
+        /* The server closed the connection we had kept: open another one. */
+    } while (network_reused && !interrupted);
+    show_note(NULL);
+    return -1;
+}
+
 /* Reads the answer, displays it and stores it in `answer` and `calls`. TRUE
    if complete. */
-static BOOL receive_answer(void)
+static BOOL receive_answer(LONG code)
 {
     enum { WAITING, THINKING, ANSWERING } state = WAITING;
     BOOL done = FALSE, cut = FALSE;
-    LONG code;
     int r;
 
-    show_note(prefilling);
-    code = response_status();
-    if (code != 200) show_note(NULL);
-    if (code < 0) return FALSE;
+    if (code != 200) {
+        show_note(NULL);
+        if (code < 0) return FALSE;
+        if (read_error_body()) server_error(received.t, code);
+        else if (!network_error) Printf("The server refused the request (%ld).\n", code);
+        return FALSE;
+    }
     while ((r = read_body_line()) > 0) {
         char *l = received.t, *choice, *delta, *t, *tool_calls, *thought;
 
-        if (code != 200) {
-            server_error(l, code);
-            return FALSE;
-        }
         if (strncmp(l, "data:", 5)) continue;
         l += 5;
         while (*l == ' ') l++;
@@ -434,8 +481,11 @@ static BOOL receive_answer(void)
             return FALSE;
         }
         /* Numbers first: json_string modifies the line. */
-        if ((t = json_member(l, "usage")) && *t == '{')
+        if ((t = json_member(l, "usage")) && *t == '{') {
             prompt_tokens = json_number(json_member(t, "prompt_tokens"));
+            if ((t = json_member(t, "prompt_tokens_details")) && *t == '{')
+                processed_tokens = prompt_tokens - json_number(json_member(t, "cached_tokens"));
+        }
         if ((t = json_member(l, "timings")) && *t == '{')
             processed_tokens = json_number(json_member(t, "prompt_n"));
         choice = json_element(json_member(l, "choices"), 0);
@@ -496,7 +546,7 @@ static LONG query_llamacpp(void)
     LONG c, n = 0;
     size_t len = 0;
 
-    if (network_open(config.host, config.port, FALSE)) {
+    if (network_open(config.host, config.port, config.tls)) {
         put_request_line("GET ", "/props", "");
         put("\r\n");
         if (put_flush() && response_status() == 200 && skip_to("\"n_ctx\":")) {
@@ -527,7 +577,7 @@ static LONG post_model(const char *path)
 {
     LONG size, code;
 
-    if (!network_open(config.host, config.port, FALSE)) return 0;
+    if (!network_open(config.host, config.port, config.tls)) return 0;
     count_begin();
     put_model();
     size = count_end();
@@ -553,7 +603,7 @@ static LONG query_ollama(void)
     code = post_model("/api/generate");
     show_note(NULL);
     if (code && code != 200) {
-        if (read_body_line() > 0) server_error(received.t, code);
+        if (read_error_body()) server_error(received.t, code);
         else Printf("The server refused to load the model (%ld).\n", code);
         n = -1;
     }
@@ -571,7 +621,7 @@ static LONG query_ollama(void)
     network_close();
 
     /* The list of loaded models. The name may be followed by ":latest". */
-    if (network_open(config.host, config.port, FALSE)) {
+    if (network_open(config.host, config.port, config.tls)) {
         put_request_line("GET ", "/api/ps", "");
         put("\r\n");
         if (put_flush() && response_status() == 200 && skip_to("\"name\":\"")
@@ -581,10 +631,28 @@ static LONG query_ollama(void)
     return n;
 }
 
+/* A service on the internet tells nothing useful. Same result. */
+static LONG query_openai(void)
+{
+    const char *error = NULL;
+
+    if (!*config.model) print("This service needs the name of a model: set MODEL in the settings.\n");
+    else if (!config.tls) print("ENDPOINT must start with https://, to protect your key.\n");
+    else if (!has_tls) print("https needs AmiSSL 6.1 or later, which is not installed.\n");
+    else if ((error = key_load())) Printf("%s: %s.\n", (LONG)config.key_file, (LONG)error);
+    else return 0;
+    return -1;
+}
+
+/* Used when nobody tells. These models have room for much more, but the whole
+   conversation is sent, and paid for, at every step. */
+#define OPENAI_CONTEXT 65536
+
 /* Sets `context`. FALSE, with a message, if the server cannot be used. */
 static BOOL query_server(void)
 {
-    LONG announced = config.provider == OLLAMA ? query_ollama() : query_llamacpp();
+    LONG announced = config.provider == OPENAI ? query_openai()
+                   : config.provider == OLLAMA ? query_ollama() : query_llamacpp();
 
     if (announced < 0) return FALSE;
     if (network_error && !announced) {
@@ -595,7 +663,7 @@ static BOOL query_server(void)
     /* Never more than the server has; 8192 if nobody knows. */
     context = config.context;
     if (!context || (announced && context > announced))
-        context = announced ? announced : 8192;
+        context = announced ? announced : config.provider == OPENAI ? OPENAI_CONTEXT : 8192;
     tools_set_limit(context);
     return TRUE;
 }
@@ -644,8 +712,9 @@ static BOOL turn(void)
     prompt_tokens = processed_tokens = 0;
     answer.n = 0;
     call_count = 0;
-    ok = network_open(config.host, config.port, FALSE) && send_request() && receive_answer();
-    network_close();
+    ok = receive_answer(request());
+    if (ok && config.tls) network_keep();
+    else network_close();
     if (network_error) {
         print(network_error);
         print("\n");
@@ -778,7 +847,7 @@ static void show_level(const char *title)
 
     Printf("%s%s", (LONG)title, (LONG)config_thinking_name());
     if (config.provider == OLLAMA) show_ollama_level();
-    else if (budget) Printf(", up to %ld tokens", budget);
+    else if (budget && config.provider == LLAMACPP) Printf(", up to %ld tokens", budget);
     print("\n");
 }
 
@@ -799,7 +868,7 @@ static void show_confirm(const char *title)
 static void show_settings(void)
 {
     Printf("Provider     %s\n", (LONG)config_provider_name());
-    Printf("Endpoint     http://%s:%ld%s\n", (LONG)config.host, config.port, (LONG)config.path);
+    Printf("Endpoint     http%s://%s:%ld%s\n", (LONG)(config.tls ? "s" : ""), (LONG)config.host, config.port, (LONG)config.path);
     show_model();
     Printf("Answers      up to %ld tokens\n", config_answer_limit(context));
     Printf("Show thinking %s\n", (LONG)(config.show_thinking ? "on" : "off"));

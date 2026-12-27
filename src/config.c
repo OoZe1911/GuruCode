@@ -8,10 +8,10 @@
 
 struct config config = {
     LLAMACPP, "127.0.0.1", "/v1", 8081, "", 0, THINK_MEDIUM, 2048, 4096, "", 0, 1, 1, 1,
-    AUTODOCS_DEFAULT, 0
+    AUTODOCS_DEFAULT, 0, 0, "PROGDIR:GuruCode.key"
 };
 
-static const char *const providers[] = { "llamacpp", "ollama" };
+static const char *const providers[] = { "llamacpp", "ollama", "openai" };
 static const char *const levels[] = { "off", "low", "medium", "high" };
 
 static char lower(char c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
@@ -47,16 +47,17 @@ static const char *set_switch(int *to, const char *value)
     return NULL;
 }
 
-/* http://host[:port][/path] */
+/* http[s]://host[:port][/path] */
 static const char *set_endpoint(const char *value)
 {
     char host[sizeof config.host];
     const char *p, *error;
     size_t n;
-    long port = 80;
+    int tls = !strncmp(value, "https://", 8);
+    long port = tls ? 443 : 80;
 
-    if (!strncmp(value, "https:", 6)) return "https is not supported, use http";
-    if (!strncmp(value, "http://", 7)) value += 7;
+    if (tls) value += 8;
+    else if (!strncmp(value, "http://", 7)) value += 7;
     n = strcspn(value, ":/");
     if (!n || n >= sizeof host) return "expected http://host:port/path";
     memcpy(host, value, n);
@@ -79,6 +80,7 @@ static const char *set_endpoint(const char *value)
     memcpy(config.path, p, n);
     config.path[n] = 0;
     config.port = port;
+    config.tls = tls;
     return NULL;
 }
 
@@ -98,12 +100,12 @@ static const char *set_provider(const char *value)
 {
     int i;
 
-    for (i = LLAMACPP; i <= OLLAMA; i++)
+    for (i = LLAMACPP; i <= OPENAI; i++)
         if (same_word(value, providers[i])) {
             config.provider = i;
             return NULL;
         }
-    return "expected LLAMACPP or OLLAMA";
+    return "expected LLAMACPP, OLLAMA or OPENAI";
 }
 
 static const char *set_temperature(const char *value)
@@ -128,6 +130,7 @@ const char *config_set(const char *name, const char *value)
     if (same_word(name, "THINKING")) return set_thinking(value);
     if (same_word(name, "THINKTOKENS")) return set_number(&config.think_tokens, value, 64);
     if (same_word(name, "ANSWERTOKENS")) return set_number(&config.answer_tokens, value, 64);
+    if (same_word(name, "KEYFILE")) return set_text(config.key_file, sizeof config.key_file, value);
     if (same_word(name, "AUTODOCS"))
         return set_text(config.autodocs, sizeof config.autodocs,
                         same_word(value, "auto") ? AUTODOCS_DEFAULT : value);

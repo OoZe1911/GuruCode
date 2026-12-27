@@ -71,11 +71,10 @@ modèle s'ils sont installés ; services llama.cpp et Ollama. Le `CLAUDE.md` du 
 
 Décision de l'utilisateur (26/12/2026) : llama.cpp, Ollama, les services au
 protocole d'OpenAI, et Claude avec son propre protocole. Étapes : 1. `PROVIDER` et
-Ollama (fait) ; 2. AmiSSL et clef API (clef dans un fichier à part, que `read`
-refuse d'ouvrir ; bibliothèque chargée seulement pour `https`) ; 3. protocole de
+Ollama (fait) ; 2. AmiSSL et clef API (fait avec OpenAI) ; 3. protocole de
 Claude, dont le cache des consignes.
 
-- `PROVIDER = LLAMACPP` ou `OLLAMA` : les deux parlent le protocole d'OpenAI. Ce qui
+- `PROVIDER = LLAMACPP`, `OLLAMA` ou `OPENAI` : tous parlent le protocole d'OpenAI. Ce qui
   est propre à chacun est dans `put_body`, `query_llamacpp` et `query_ollama`.
 - Ollama : `MODEL` obligatoire. Au démarrage, le modèle est chargé (`/api/generate`
   sans question), puis son contexte est lu dans `/api/ps`. Il ne se règle que dans
@@ -115,9 +114,20 @@ Claude, dont le cache des consignes.
 - « The server does not answer » alors que `curl` y arrive depuis le Mac : macOS peut
   bloquer l'accès de WinUAE au réseau local, à autoriser par l'utilisateur
   (26/12/2026).
-- Étape 2, à commencer : l'utilisateur doit choisir le service d'essai (question posée
-  le 26/12/2026). Il tapera la clef lui-même dans son fichier : ne jamais l'afficher
-  ni l'enregistrer dans git. Modèle de code : `modssl.c` du portage MicroPython ; il
+- `PROVIDER = OPENAI` (27/12/2026, essayé sous WinUAE avec `gpt-6-luna`) : HTTPS
+  obligatoire, `MODEL` obligatoire, réglages dans `openai.conf`. Deux questions avec
+  `run` réussies ; les consignes sont reprises du cache d'OpenAI (32 à 112 tokens
+  nouveaux par étape sur 1 300 à 1 400). Première étape 8,7 s, ouverture HTTPS
+  comprise, puis 1,3 s environ : la connexion est gardée (`network_keep`).
+- `gpt-6-luna` refuse la réflexion avec des outils dans `/v1/chat/completions`
+  (erreur 400) : `THINKING = OFF`. Pour l'avoir, il faudrait le protocole
+  `/v1/responses`, pas encore écrit.
+- Contexte de `gpt-6-luna` : 1,05 million de tokens d'après la documentation, que le
+  service n'annonce pas ; 65 536 par défaut dans GuruCode, pour le coût et la durée d'envoi.
+- Clef (`src/key.c`) : `KEYFILE`, `PROGDIR:GuruCode.key` par défaut, refusé par les
+  outils sur fichiers ; masquée dans les résultats d'outils. Essayer cette protection
+  avec une fausse clef et le modèle local, jamais avec la vraie. L'utilisateur la tape
+  lui-même dans son fichier : ne jamais l'afficher ni l'enregistrer dans git. Modèle de code : `modssl.c` du portage MicroPython ; il
   ne semble pas vérifier les certificats, à ne pas reproduire.
 
 ## Organisation du code
@@ -129,6 +139,7 @@ Claude, dont le cache des consignes.
   et son résultat (`RESULT`) partent toujours ensemble.
 - `src/tools.c` : description et exécution des outils.
 - `src/guides.c` : liste des fiches et emplacement des Autodocs.
+- `src/key.c` : clef du service distant.
 - `src/tls.c`, `src/url.c`, `src/html.c` : HTTPS, adresses et pages pour `fetch`.
 - `src/network.c`, `src/json.c`, `src/text.c`, `src/common.c` : le reste.
 - `config.c`, `history.c`, `json.c`, `text.c`, `url.c` et `html.c` ne dépendent pas de l'Amiga et

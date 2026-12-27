@@ -8,6 +8,7 @@
 #include "config.h"
 #include "history.h"
 #include "html.h"
+#include "key.h"
 #include "json.h"
 #include "network.h"
 #include "tools.h"
@@ -680,6 +681,8 @@ static BOOL run_command(char *command, struct buffer *r)
     return ok;
 }
 
+static const char key_refused[] = "this file holds a private key of the user and stays closed";
+
 /* --- Fetch --- */
 
 static struct url url;
@@ -836,7 +839,8 @@ static BOOL fetch(const char *address, char *path, LONG first_line, struct buffe
     if (path && *path) {
         print(" to ");
         print(path);
-        if (!can_save(to_latin1(path), &exists, r, &ok)) return ok;
+        if (is_key_file(to_latin1(path))) return tool_error(r, key_refused);
+        if (!can_save(path, &exists, r, &ok)) return ok;
         if (exists) Printf(" (replaces %ld bytes)", fib.fib_Size);
     } else {
         path = NULL;
@@ -908,7 +912,7 @@ static BOOL dispatch(short tool, char *arguments, struct buffer *r)
     if (tool == TOOL_FETCH)
         return address ? fetch(address, save_as, first_line, r) : tool_error(r, "url is missing");
     if (!path || !*path) return tool_error(r, "path is missing");
-    to_latin1(path);
+    if (is_key_file(to_latin1(path))) return tool_error(r, key_refused);
     if (tool == TOOL_WRITE)
         return content ? write_file(path, content, r) : tool_error(r, "content is missing");
     if (tool == TOOL_EDIT)
@@ -927,6 +931,7 @@ BOOL tool_run(short tool, char *arguments, struct buffer *r)
 
     me->pr_WindowPtr = (APTR)-1;
     ok = dispatch(tool, arguments, r);
+    hide_key(r);
     me->pr_WindowPtr = window;
     return ok;
 }
