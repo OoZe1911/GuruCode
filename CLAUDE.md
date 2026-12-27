@@ -335,8 +335,8 @@ Claude, dont le cache des consignes.
   une page est donc limitée à la moitié des autres résultats, et la suite se demande.
 - Jusqu'à 5 redirections, affichées. Un fichier binaire n'est pas lu. Un
   téléchargement interrompu ne laisse pas de fichier.
-- HTTPS (`src/tls.c`) : AmiSSL 5.1 ou plus, ouverte à la première adresse `https` et
-  gardée jusqu'à la sortie. Certificats vérifiés : périmé, autre nom et auto-signé
+- HTTPS (`src/tls.c`) : AmiSSL 6.1 ou plus, ouverte à la première adresse `https` et
+  gardée jusqu'à la sortie. AmiSSL 5 seule donne `false`. Certificats vérifiés : périmé, autre nom et auto-signé
   sont refusés (essayé avec badssl.com). `AmiSSL (HTTPS) true / false` à l'accueil ;
   si `false`, une adresse `https` donne un avertissement, à l'écran et au modèle.
 - `long __stack` était sans effet jusqu'au 27/12/2026 : il faut relier
@@ -345,6 +345,14 @@ Claude, dont le cache des consignes.
   avec AmiSSL ; 64 Ko sont donnés, et `tls_open` refuse une pile trop petite.
 - Mesuré le 27/12/2026 : programme 65 Ko, mémoire rendue après HTTPS, 39 cas sur 39
   de `model_tools.py` avec gemma 4 12B sans réflexion.
+- Kit AmiSSL du compilateur croisé : 5.26 remplacé par 6.2 (OpenSSL 4.1.1) le
+  27/12/2026, à la demande de l'utilisateur, MicroPython compris. Deux endroits
+  seulement dans `/opt/amiga/m68k-amigaos` : `ndk-include` (sous-dossiers `amissl`,
+  `openssl`, `clib`, `defines`, `inline`, `libraries`, `proto`) et `lib`
+  (`libamisslauto.a`, `libamisslstubs.a`, version AmigaOS3). Un programme ouvre la
+  bibliothèque de la génération de son kit : les deux ne se remplacent pas.
+- OpenSSL 4 : `SSL_set1_host` n'existe plus, remplacé par `SSL_set1_dnsname` et
+  `SSL_set1_ipaddr`.
 - `sprintf` ajoute 7 Ko au programme : l'éviter.
 - Recherche sur le Web : pas encore d'outil. Aminet se consulte par
   `http://m68k.aminet.net/search?query=mot+mot`, sans chiffrement.

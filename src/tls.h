@@ -1,4 +1,4 @@
-/* HTTPS through AmiSSL 5.1 or later. The library is large: it is only opened by
+/* HTTPS through AmiSSL 6.1 or later. The library is large: it is only opened by
    the first connection that needs it, then kept until tls_end. */
 #ifndef TLS_H
 #define TLS_H

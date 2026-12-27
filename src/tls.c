@@ -9,8 +9,8 @@
 #include <openssl/x509_vfy.h>
 #include "tls.h"
 
-/* We only use old functions: any AmiSSL 5 will do. */
-#define API AMISSL_V303
+/* Any AmiSSL 6 will do. AmiSSL 5 has its functions at other places. */
+#define API AMISSL_V4xx
 
 struct Library *AmiSSLMasterBase, *AmiSSLBase, *AmiSSLExtBase;
 
@@ -85,15 +85,22 @@ static BOOL start(struct Library *bsdsocket)
     return FALSE;
 }
 
+/* The certificate must be the one of `host`, a name or a numeric address. */
+static BOOL expect_host(const char *host)
+{
+    return host[strspn(host, "0123456789.")] ? SSL_set1_dnsname(connection, host)
+                                             : SSL_set1_ipaddr(connection, host);
+}
+
 const char *tls_open(struct Library *bsdsocket, LONG sock, const char *host)
 {
     static char message[200];
     long result;
 
     if (!stack_is_large()) return "HTTPS needs a larger stack.";
-    if (!start(bsdsocket)) return "HTTPS needs AmiSSL 5.1 or later, which cannot be opened.";
+    if (!start(bsdsocket)) return "HTTPS needs AmiSSL 6.1 or later, which cannot be opened.";
     if (!(connection = SSL_new(settings)) || !SSL_set_fd(connection, sock)
-        || !SSL_set1_host(connection, host) || !SSL_set_tlsext_host_name(connection, host))
+        || !expect_host(host) || !SSL_set_tlsext_host_name(connection, host))
         return "Not enough memory for a secure connection.";
     if (SSL_connect(connection) == 1) return NULL;
     if ((result = SSL_get_verify_result(connection)) == X509_V_OK)
