@@ -1438,11 +1438,19 @@ static BOOL read_options(const LONG *a)
 
 static void show_logo(BOOL has_network)
 {
+    static const char *const mottos[] = {
+        "Less meditation. More computation.",
+        "No Guru Meditation. Just GuruCode.",
+    };
+
     print("  ____                   ____          _\n"
           " / ___|_   _ _ __ _   _ / ___|___   __| | ___\n"
           "| |  _| | | | '__| | | | |   / _ \\ / _` |/ _ \\   Version " VERSION "\n"
           "| |_| | |_| | |  | |_| | |__| (_) | (_| |  __/   Built on " BUILD_DATE "\n"
           " \\____|\\__,_|_|   \\__,_|\\____\\___/ \\__,_|\\___|   For " BUILD_CPU " and up\n\n");
+    /* The clock is random enough. */
+    Printf("Agentic harness for AmigaOS / %s\n\n",
+           (LONG)mottos[now() % (sizeof mottos / sizeof *mottos)]);
     Printf("bsdsocket.library  %s\n", (LONG)(has_network ? "true" : "false"));
     Printf("AmiSSL (HTTPS)     %s\n", (LONG)(has_tls ? "true" : "false"));
     Printf("MicroPython        %s\n", (LONG)(has_python ? "true" : "false"));
