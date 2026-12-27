@@ -254,6 +254,11 @@ Claude, dont le cache des consignes.
   refermé après une erreur ou un Ctrl-C, mémoire rendue sur 20 lancements.
   Avant cette version, ils renvoyaient toujours 0.
 
+- Version 248 (27/12/2026) : AmiSSL 6 et certificats vérifiés. Sous WinUAE,
+  `test_ssl.py`, `test_pow.py`, `test_gc.py` et `test_ticks.py` répondent `ALL OK` ;
+  AmiSSL ne dérègle pas le processeur flottant (1 000 racines justes avant, pendant
+  et après des connexions).
+
 ## Compilateur C sur l'Amiga (vbcc)
 
 - Installé par l'utilisateur sous WinUAE le 26/12/2026 : vbcc 0.9h (mars 2022)
@@ -353,6 +358,13 @@ Claude, dont le cache des consignes.
   bibliothèque de la génération de son kit : les deux ne se remplacent pas.
 - OpenSSL 4 : `SSL_set1_host` n'existe plus, remplacé par `SSL_set1_dnsname` et
   `SSL_set1_ipaddr`.
+- Durée d'une ouverture HTTPS sous WinUAE (68040), mesurée avec MicroPython : 2,6 s
+  pour aminet.net, 5,2 s pour api.anthropic.com, 7,7 s pour example.com. À prévoir
+  pour les modèles distants : GuruCode ouvre une connexion à chaque requête, il
+  faudra la garder ouverte ou reprendre la session TLS.
+- Pendant ce calcul, le processeur est pris et l'écran n'est plus transmis par VNC. Le
+  relais peut alors rejouer toute sa commande : écrire les résultats dans un fichier
+  et le lire depuis le Mac.
 - `sprintf` ajoute 7 Ko au programme : l'éviter.
 - Recherche sur le Web : pas encore d'outil. Aminet se consulte par
   `http://m68k.aminet.net/search?query=mot+mot`, sans chiffrement.
