@@ -1441,6 +1441,15 @@ static void show_logo(BOOL has_network)
     static const char *const mottos[] = {
         "Less meditation. More computation.",
         "No Guru Meditation. Just GuruCode.",
+        "Software Failure. Ask the Guru to continue.",
+        "The only Guru you want to see.",
+        "#81000004 reasons to code.",
+        "Only Amiga makes it possible. Still.",
+        "Billions of parameters. One Boing Ball.",
+        "Chip RAM, Fast RAM, and now some brain RAM.",
+        "Please insert brain in any drive.",
+        "Preemptive multitasking since 1985. AI since last week.",
+        "Keep calm and SetPatch.",
     };
 
     print("  ____                   ____          _\n"
