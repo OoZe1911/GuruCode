@@ -1,0 +1,168 @@
+# GuruCode
+
+A small coding agent for the Amiga, in the spirit of
+[Pi](https://pi.dev): a minimal loop that connects a language model to a few
+tools. You ask for something in the AmigaDOS Shell, and the model reads and
+writes files, runs commands, checks the result and answers.
+
+The name comes from the Guru Meditation.
+
+```
+  ____                   ____          _
+ / ___|_   _ _ __ _   _ / ___|___   __| | ___
+| |  _| | | | '__| | | | |   / _ \ / _` |/ _ \
+| |_| | |_| | |  | |_| | |__| (_) | (_| |  __/
+ \____|\__,_|_|   \__,_|\____\___/ \__,_|\___|
+
+> How much free memory do I have?
+* run Avail
+  Type  Available    In-Use   Maximum   Largest
+  chip    2061632     31424   2093056   2061304
+  fast   50819408  16289456  67108864  44860840
+  total  52881040  16320880  69201920  44860840
+
+You have about 50 MB of free memory.
+```
+
+The model itself does not run on the Amiga. It runs on another computer of your
+network, or on an internet service.
+
+GuruCode is written in C. The program is about 75 KB, and the longest work
+measured so far took less than 40 KB for the conversation and its buffers, not
+counting a 64 KB stack and AmiSSL.
+
+**Status:** young project, version 0.9. So far it has only been tested under
+WinUAE (68040, AmigaOS 3.2.3), not yet on a real Amiga.
+
+## What you need
+
+Required:
+
+- AmigaOS 3.2 and a 68020 or better
+- a TCP/IP stack that provides `bsdsocket.library`
+- a model that can call tools, on one of these:
+  - [llama.cpp](https://github.com/ggml-org/llama.cpp) (`llama-server`)
+  - [Ollama](https://ollama.com)
+  - the OpenAI API, with your own key (this one also needs AmiSSL)
+
+Recommended, **but not required**. GuruCode looks for them when it starts, shows
+what it found, and works without them:
+
+| Software | What it adds |
+|---|---|
+| [AmiSSL](https://github.com/jens-maus/amissl) 6.1 or later | HTTPS: the OpenAI API, and secure internet pages and downloads |
+| [MicroPython](https://github.com/OoZe1911/micropython-amiga-port) | The model can write and run small scripts, for example to calculate |
+| [vbcc](http://www.compilers.de/vbcc.html) | The model can write, compile and correct C programs |
+
+With vbcc, the NDK 3.2 is useful too: the model looks up its Autodocs.
+`micropython` and `vc` must be in the path of the Shell.
+
+## Installation
+
+There is no ready-made archive yet: see [Building](#building). Then copy these to
+one drawer of the Amiga:
+
+- `build/GuruCode`
+- `GuruCode.conf`, and `openai.conf` if you use OpenAI
+- the `Guides` drawer
+
+## Settings
+
+`GuruCode.conf` holds the settings, each with its explanation. The main ones:
+
+```
+PROVIDER = LLAMACPP
+ENDPOINT = http://192.168.1.20:8081/v1
+THINKING = MEDIUM
+```
+
+**llama.cpp:** start `llama-server` with `--host 0.0.0.0` so that the Amiga can
+reach it, and with `--jinja` if your version needs it for tool calls. The name of
+the model and the size of its context are read from the server.
+
+**Ollama:** `MODEL` is required, and the default context of Ollama is often too
+small. At least 16384 tokens (`num_ctx`) are advised.
+
+**OpenAI:** use `openai.conf`, and put your key alone on the first line of a file
+named `GuruCode.key`, beside the program:
+
+```
+GuruCode CONFIG openai.conf
+```
+
+Every request is paid for, so set a spending limit on your account. The key is
+only sent over HTTPS, with the certificate of the server checked. The file tools
+refuse to open that file, and the key is masked in the results of the other
+tools. This lowers the risk but cannot remove it: use a key made for GuruCode
+only.
+
+## Use
+
+```
+GuruCode                          start a conversation
+GuruCode PROMPT What is in S: ?   ask one question and leave
+```
+
+Other options: `CONFIG`, `ENDPOINT`, `MODEL`, `CONTEXT`, `THINKING`, `STATS`.
+
+| Command | Effect |
+|---|---|
+| `/new` | start a new conversation |
+| `/thinking [off\|low\|medium\|high]` | show or set thinking |
+| `/showthinking [on\|off]` | show or hide what the model thinks |
+| `/model [name]` | show or set the model |
+| `/model list [text]` | list the models of the server |
+| `/confirm [on\|off]` | ask, or not, before files, commands and internet |
+| `/settings` | show the current settings |
+| `/help` | show the commands |
+| `/quit` | leave |
+
+Ctrl-C interrupts an answer.
+
+## Tools and safety
+
+The model has five tools: `read`, `write`, `edit`, `run` (an AmigaDOS command) and
+`fetch` (an internet page or a download).
+
+By default GuruCode shows every change to a file, every command and every
+internet address, and asks before going on. You can answer for one time or for
+the whole session.
+
+**Read before you accept.** A model can be wrong, AmigaOS has no protection
+between programs or users, and there is no undo. Keep a backup of what matters.
+What the model reads is sent to the server you chose.
+
+## Guides
+
+The `Guides` drawer holds short notes and examples that the model reads when it
+needs them, such as how to open a window in C or how to use LhA. Add your own:
+the first line tells the subject. `.txt` and `.rexx` files are always offered,
+`.c` files if vbcc is there, `.py` files if MicroPython is there.
+
+## Building
+
+GuruCode is cross-compiled with the GCC 6.5 toolchain for `m68k-amigaos`
+(bebbo's), libnix, the NDK and the AmiSSL 6.2 SDK. The `Makefile` expects it in
+`/opt/amiga`.
+
+```
+make         builds build/GuruCode
+make test    checks, on the host, the parts that do not depend on the Amiga
+```
+
+`-fno-peephole2` must stay in the `Makefile`: without it, this compiler can
+produce wrong code.
+
+`tests/model_tools.py` measures how well a model uses the tools:
+
+```
+python3 tests/model_tools.py --url http://127.0.0.1:8081
+python3 tests/model_tools.py --url http://127.0.0.1:11434 --ollama MODEL
+```
+
+`CLAUDE.md` holds the working notes of the project, in French. GuruCode was
+written with the help of Claude Code.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
