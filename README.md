@@ -69,13 +69,74 @@ one drawer of the Amiga:
 
 ## Settings
 
-`GuruCode.conf` holds the settings, each with its explanation. The main ones:
+GuruCode reads `GuruCode.conf`, beside the program. `CONFIG` names another file,
+which is then read **instead** of it, not in addition:
 
 ```
+GuruCode CONFIG claude.conf
+```
+
+Three files are provided as a start: `GuruCode.conf` (llama.cpp and Ollama),
+`claude.conf` and `openai.conf`. For example, for llama.cpp on another computer:
+
+```
+# A comment has a line of its own.
 PROVIDER = LLAMACPP
 ENDPOINT = http://192.168.1.20:8081/v1
 THINKING = MEDIUM
 ```
+
+One `NAME = value` per line, in capitals or not. Lines starting with `#` or `;`
+are ignored. A setting left out keeps its default value. A mistake stops the
+program and shows the number of the line.
+
+### All the settings
+
+**Model**
+
+| Setting | Values | Default | Meaning |
+|---|---|---|---|
+| `PROVIDER` | `LLAMACPP`, `OLLAMA`, `OPENAI`, `CLAUDE` | `LLAMACPP` | What runs the model |
+| `ENDPOINT` | `http://host:port/path` or `https://...` | `http://127.0.0.1:8081/v1` | Its address, see below. Without a port: 80, or 443 for https |
+| `MODEL` | a name | none | Name of the model. Required, except with llama.cpp |
+| `KEYFILE` | a path | none | File holding your key, alone on its first line. Required by `OPENAI` and `CLAUDE`, unused by the others |
+| `CONTEXT` | `AUTO`, or tokens (256 at least) | `AUTO` | Size of the conversation. Beyond it, the oldest messages are forgotten. `AUTO` asks llama.cpp or Ollama, and means 65536 with `OPENAI` and `CLAUDE` |
+
+Usual addresses:
+
+| `PROVIDER` | `ENDPOINT` |
+|---|---|
+| `LLAMACPP` | `http://192.168.1.20:8081/v1` (address and port of your server) |
+| `OLLAMA` | `http://192.168.1.20:11434/v1` |
+| `OPENAI` | `https://api.openai.com/v1` |
+| `CLAUDE` | `https://api.anthropic.com/v1` |
+
+**Thinking and answers**
+
+| Setting | Values | Default | Meaning |
+|---|---|---|---|
+| `THINKING` | `OFF`, `LOW`, `MEDIUM`, `HIGH` | `MEDIUM` | How much the model thinks before it answers. Some models do not accept `OFF` |
+| `THINKTOKENS` | tokens (64 at least) | `2048` | Longest thinking at `MEDIUM`; a quarter of it at `LOW`, four times as much at `HIGH`, never more than half of the context. An exact limit with llama.cpp only: `OPENAI` and `CLAUDE` just get more room for the whole answer, and Ollama follows the level alone |
+| `ANSWERTOKENS` | tokens (64 at least) | `4096` | Longest answer, never more than a quarter of the context. Raise it if long files are cut short |
+| `TEMPERATURE` | `AUTO`, or a number such as `0.7` | `AUTO` | `0` for steady answers, `1` for more variety. `AUTO` leaves it to the server. Keep `AUTO` with `CLAUDE`, which refuses any other value |
+
+**Safety**
+
+| Setting | Values | Default | Meaning |
+|---|---|---|---|
+| `CONFIRM` | `ON`, `OFF` | `ON` | Show every change to a file and ask first. There is no undo |
+| `CONFIRMRUN` | `ON`, `OFF` | `ON` | Show every AmigaDOS command and ask first |
+| `CONFIRMFETCH` | `ON`, `OFF` | `ON` | Show every internet address and ask first |
+
+**Display and documentation**
+
+| Setting | Values | Default | Meaning |
+|---|---|---|---|
+| `SHOWTHINKING` | `ON`, `OFF` | `OFF` | Show what the model thinks, in grey italics |
+| `STATS` | `ON`, `OFF` | `OFF` | Show time, tokens and memory after each step |
+| `AUTODOCS` | `AUTO`, or a path | `AUTO` | Drawer of the NDK Autodocs, used with vbcc. `AUTO` finds it through vbcc |
+
+### Notes on each service
 
 **llama.cpp:** start `llama-server` with `--host 0.0.0.0` so that the Amiga can
 reach it, and with `--jinja` if your version needs it for tool calls. The name of
@@ -97,9 +158,9 @@ GuruCode CONFIG openai.conf
 spending limit on your account.
 
 The key is only sent over HTTPS, with the certificate of the server checked. The
-file tools refuse to open the file of `KEYFILE` and any `.key` file, and the key is masked in the results of the other
-tools. This lowers the risk but cannot remove it: use a key made for GuruCode
-only.
+file tools refuse to open the file of `KEYFILE` and any `.key` file, and the key
+is masked in the results of the other tools. This lowers the risk but cannot
+remove it: use a key made for GuruCode only.
 
 ## Use
 
@@ -108,7 +169,16 @@ GuruCode                          start a conversation
 GuruCode PROMPT What is in S: ?   ask one question and leave
 ```
 
-Other options: `CONFIG`, `ENDPOINT`, `MODEL`, `CONTEXT`, `THINKING`, `STATS`.
+These options go before `PROMPT`, and win over the settings file: `ENDPOINT`,
+`MODEL`, `CONTEXT` and `THINKING`, each followed by its value, and `STATS` alone.
+`CONFIG` chooses the settings file.
+
+```
+GuruCode CONFIG claude.conf MODEL claude-haiku-5-5 THINKING LOW STATS
+```
+
+Commands, during a conversation. They last until you leave and never change the
+settings file:
 
 | Command | Effect |
 |---|---|
