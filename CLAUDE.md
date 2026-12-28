@@ -83,6 +83,15 @@ modèle s'ils sont installés ; services llama.cpp, Ollama, OpenAI et Claude. Le
   fichier écrit et compilé, une seule erreur, `DrawLine` inventée, comprise à la fin mais pas
   corrigée à temps. Remplacée à la main par `Move` et `Draw`, l'horloge marche ; couleurs
   fausses (fond magenta, aiguille des secondes invisible). Le meilleur des modèles locaux ici.
+- Même modèle en Q3_K_S sur le Mac Mini (Radeon 6900 XT, contexte 64k), 28/12/2026 : 37 cas
+  sur 40 avec 512 tokens de réflexion, en 606 s ; écarts `copy`, `lha_make` et `lha_one` (il
+  regarde d'abord). Horloge terminée en 11 min, compilée sans aide : Autodocs et `window.c` lus
+  avant d'écrire, aucune fonction inventée. Elle avance et se ferme bien, mais tourne d'un quart
+  de tour (décalage de 90 degrés oublié). Premier modèle local à finir cette épreuve ; la fiche
+  des Autodocs avait été corrigée entre-temps.
+- vbcc peut s'arrêter sur une erreur interne (`internal error 0 in line 2470 of file ic.c`), vue
+  sur un `sin()` calculé dans les arguments d'un appel. Muse a réécrit ce calcul avec des
+  variables, et le programme s'est compilé. Cause exacte non cherchée.
 - Défaut vu pendant ces essais : `List` et `Search ... ALL` sur `vincludeos3:/Autodocs`
   échouaient. Corrigé le 28/12/2026, voir « Guides ». Les horloges jugées avant ne sont donc
   pas tout à fait comparables aux suivantes.
