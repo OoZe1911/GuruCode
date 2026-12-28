@@ -101,6 +101,7 @@ program and shows the number of the line.
 | `MODEL` | a name | none | Name of the model. Required, except with llama.cpp |
 | `KEYFILE` | a path | none | File holding your key, alone on its first line. Required by `OPENAI` and `CLAUDE`, unused by the others |
 | `CONTEXT` | `AUTO`, or tokens (256 at least) | `AUTO` | Size of the conversation. Beyond it, the oldest messages are forgotten. `AUTO` asks llama.cpp or Ollama, and means 65536 with `OPENAI` and `CLAUDE` |
+| `AUTOCOMPACT` | `OFF`, or a percentage from `30` to `95` | `OFF` | When the conversation fills this part of the context, the model replaces it with a summary, as `/compact` does. It comes earlier if the thinking and the answer would no longer fit. If there is no room left for a summary, or if it fails, the oldest messages are forgotten, as with `OFF` |
 
 Usual addresses:
 

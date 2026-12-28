@@ -207,6 +207,13 @@ int main(void)
         check("bad port", config_set("ENDPOINT", "http://x:99999/v1"), "bad port number");
         check("bad port text", config_set("ENDPOINT", "http://x:80a/v1"), "bad port number");
         check("kept", config.host, "10.0.0.2");
+        check("auto compact", config_set("AUTOCOMPACT", "85"), NULL);
+        check("auto compact value", config.auto_compact == 85 ? "85" : "", "85");
+        check("auto compact off", config_set("AUTOCOMPACT", "off"), NULL);
+        check("auto compact is off", config.auto_compact ? "" : "0", "0");
+        check("auto compact 20", config_set("AUTOCOMPACT", "20") ? "refused" : "", "refused");
+        check("auto compact 100", config_set("AUTOCOMPACT", "100") ? "refused" : "", "refused");
+        check("auto compact 85%", config_set("AUTOCOMPACT", "85%") ? "refused" : "", "refused");
         check("temperature", config_set("TEMPERATURE", "0.7"), NULL);
         check("bad temperature", config_set("TEMPERATURE", "1,5") ? "refused" : "", "refused");
         check("json injection", config_set("TEMPERATURE", "1.") ? "refused" : "", "refused");

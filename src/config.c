@@ -8,7 +8,7 @@
 
 struct config config = {
     LLAMACPP, "127.0.0.1", "/v1", 8081, "", 0, THINK_MEDIUM, 2048, 4096, "", 0, 1, 1, 1,
-    AUTODOCS_DEFAULT, 0, 0, ""
+    AUTODOCS_DEFAULT, 0, 0, 0, ""
 };
 
 static const char *const providers[] = { "llamacpp", "ollama", "openai", "claude" };
@@ -117,6 +117,16 @@ static const char *set_temperature(const char *value)
     return set_text(config.temperature, sizeof config.temperature, value);
 }
 
+static const char *set_auto_compact(const char *value)
+{
+    long n = 0;
+
+    if (!same_word(value, "off") && (set_number(&n, value, 30) || n > 95))
+        return "expected OFF, or a number from 30 to 95";
+    config.auto_compact = n;
+    return NULL;
+}
+
 const char *config_set(const char *name, const char *value)
 {
     if (same_word(name, "PROVIDER")) return set_provider(value);
@@ -127,6 +137,7 @@ const char *config_set(const char *name, const char *value)
         config.context = 0;
         return NULL;
     }
+    if (same_word(name, "AUTOCOMPACT")) return set_auto_compact(value);
     if (same_word(name, "THINKING")) return set_thinking(value);
     if (same_word(name, "THINKTOKENS")) return set_number(&config.think_tokens, value, 64);
     if (same_word(name, "ANSWERTOKENS")) return set_number(&config.answer_tokens, value, 64);

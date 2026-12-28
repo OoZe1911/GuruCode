@@ -1065,19 +1065,42 @@ static ULONG density = 350;
                      + (has_vbcc ? sizeof c_prompt : 0) + guides.n + tools_json_size)
 #define SENT_BYTES (history_bytes() + FIXED_BYTES)
 
+static BOOL compacting;                     /* the model is writing a summary */
+static BOOL auto_compact(void);
+/* When a single result fills the context, the model reads it, loses it to the
+   summary and reads it again, forever. So during a work we wait a few turns
+   between two summaries: forgetting always spares the last result. */
+#define TURNS_APART 4
+static int turns_since = TURNS_APART;
+
 /* The server processes again everything after a cut. So we forget rarely but in
-   bulk, going down to half of what fits beside the thinking and the answer. */
-static void make_room(void)
+   bulk, going down to half of what fits beside the thinking and the answer.
+   With AUTOCOMPACT a summary comes first, and forgetting is the last resort.
+   FALSE if we must stop here. */
+static BOOL make_room(void)
 {
-    LONG room = context - config_think_budget(context) - config_answer_limit(context);
-    ULONG full, target;
+    LONG thinking = config_think_budget(context), answers = config_answer_limit(context);
+    ULONG used = SENT_BYTES * density / 1000, full = context - thinking - answers;
+    ULONG most = context - thinking - answers / 4;      /* a summary is short */
+    ULONG mark = context * config.auto_compact / 100, target;
     int n;
 
-    if (room > context * 3 / 4) room = context * 3 / 4;
-    if (room < context / 4) room = context / 4;
-    full = room;
+    if (compacting) full = most;
+    else if (!mark) {
+        if (full > (ULONG)context * 3 / 4) full = context * 3 / 4;
+    } else {
+        if (mark > full) mark = full;
+        /* Not when the instructions take most of the room: nothing to gain. */
+        if (used > mark && used < most
+            && (turns_since >= TURNS_APART || history_last()->role == USER)
+            && history_bytes() * density / 1000 > mark / 4) {
+            if (auto_compact()) return TRUE;
+            if (interrupted) return FALSE;
+            full = mark;
+        }
+    }
 
-    if (SENT_BYTES * density / 1000 <= full) return;
+    if (used <= full) return TRUE;
     target = full / 2 * 1000 / density;
     target = target > FIXED_BYTES ? target - FIXED_BYTES : 0;
     if ((n = history_forget(target))) {
@@ -1087,6 +1110,7 @@ static void make_room(void)
         /* Claude refuses thinking whose past has changed. */
         if (config.provider == CLAUDE) history_remove_thoughts();
     }
+    return TRUE;
 }
 
 static struct message *before_turn;         /* the last one we sent */
@@ -1098,8 +1122,10 @@ static BOOL turn(void)
     ULONG bytes;
     BOOL ok;
 
-    make_room();
+    ok = make_room();
     before_turn = history_last();
+    if (!ok) return FALSE;
+    if (!compacting) turns_since++;
     bytes = SENT_BYTES;
     prompt_tokens = processed_tokens = 0;
     answer.n = thoughts.n = 0;
@@ -1221,11 +1247,12 @@ static const char compact_prompt[] =
     "see the rest. Keep what is needed to go on: what the user wants and decided, which "
     "requests are already done, the files "
     "created or changed with their full path, what was learned, and what remains to be done. "
+    "Repeat what an earlier summary says, including each file already read. "
     "Do not invent anything and do not call any tool. Write brief plain text, in the "
     "language the user writes in, and begin by saying that it is a summary. ";
 
 /* The model writes the summary. Without a good one, nothing changes. */
-static void compact(const char *latin1)
+static BOOL compact(const char *latin1)
 {
     static struct buffer request;
     const struct message *first = history_first();
@@ -1236,7 +1263,7 @@ static void compact(const char *latin1)
 
     if (!first || !first->next || !first->next->next) {
         print("Nothing to compact yet.\n");
-        return;
+        return FALSE;
     }
     if ((advice = mem_alloc(n))) {
         latin1_to_utf8(latin1, advice);
@@ -1247,11 +1274,11 @@ static void compact(const char *latin1)
     }
     if (!asked) {
         print("Not enough memory to compact.\n");
-        return;
+        return FALSE;
     }
-    SetSignal(0, SIGBREAKF_CTRL_C);
-    interrupted = tool_refused = FALSE;
+    compacting = TRUE;
     ok = turn() && !call_count && store_turn() && history_last()->role == MODEL;
+    compacting = FALSE;
     history_remove_thoughts();
     if (ok && history_last()->length + first->length >= before) {
         print("The summary is not shorter.\n");
@@ -1259,11 +1286,44 @@ static void compact(const char *latin1)
     }
     if (ok && history_compact(history_last()->text)) {
         Printf("[Conversation compacted: %ld bytes instead of %ld.]\n", (LONG)history_bytes(), (LONG)before);
-        return;
+        return TRUE;
     }
     while (history_last() != asked) history_remove_last();
     history_remove_last();
     print("[Not compacted: the conversation is unchanged.]\n");
+    return FALSE;
+}
+
+/* Called before a turn. The request in progress is set aside, then given again
+   after the summary. */
+static BOOL auto_compact(void)
+{
+    static const char go_on[] = "\n[This work has begun: go on with it, from the summary above.]";
+    static struct buffer pending;
+    const struct message *m, *request = NULL;
+    BOOL begun, ok;
+    int count = 0;
+
+    for (m = history_first(); m; m = m->next, count++)
+        if (m->role == USER) request = m;
+    if (!request) return FALSE;
+    begun = request->next != NULL;
+    if (count < (begun ? 3 : 4)) return FALSE;      /* nothing to summarize */
+
+    pending.n = 0;
+    /* The first request stays: no need to repeat it. */
+    if (!buffer_add_text(&pending, request == history_first() ? "" : request->text)) return FALSE;
+    if (begun && !strstr(request->text, go_on) && !buffer_add_text(&pending, go_on)) return FALSE;
+
+    print("[Model context almost full: compacting.]\n");
+    if (!begun) history_remove_last();
+    if ((ok = compact(""))) turns_since = 0;
+    if ((ok || !begun) && !history_add(USER, pending.t)) {
+        print("Not enough memory to continue.\n");
+        interrupted = TRUE;
+        return FALSE;
+    }
+    return ok;
 }
 
 /* What Ollama will do with the level: it depends on the model. */
@@ -1313,6 +1373,8 @@ static void show_settings(void)
     Printf("Endpoint     http%s://%s:%ld%s\n", (LONG)(config.tls ? "s" : ""), (LONG)config.host, config.port, (LONG)config.path);
     show_model();
     Printf("Answers      up to %ld tokens\n", config_answer_limit(context));
+    if (config.auto_compact) Printf("Auto compact at %ld%% of the context\n", (LONG)config.auto_compact);
+    else print("Auto compact off\n");
     Printf("Show thinking %s\n", (LONG)(config.show_thinking ? "on" : "off"));
     show_confirm("Confirm      ");
     Printf("AmiSSL       %s\n", (LONG)(has_tls ? "found" : "not found"));
@@ -1380,8 +1442,11 @@ static void command(char *s)
     if (same_word(s, "/new")) {
         history_clear();
         print("New conversation.\n");
-    } else if (same_word(s, "/compact")) compact(value);
-    else if (same_word(s, "/thinking") || same_word(s, "/effort")) {
+    } else if (same_word(s, "/compact")) {
+        SetSignal(0, SIGBREAKF_CTRL_C);     /* a Ctrl-C typed earlier does not count */
+        interrupted = tool_refused = FALSE;
+        compact(value);
+    } else if (same_word(s, "/thinking") || same_word(s, "/effort")) {
         if (*value) error = config_set("THINKING", value);
         if (!error) show_level("Thinking: ");
     } else if (same_word(s, "/model") && (same_word(value, "list") || !Strnicmp(value, "list ", 5))) {

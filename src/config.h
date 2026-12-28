@@ -26,6 +26,7 @@ struct config {
     char autodocs[128];                     /* drawer of the NDK documentation */
     int show_thinking;                      /* its text, not only "Thinking..." */
     int tls;                                /* ENDPOINT is in https */
+    int auto_compact;                       /* % of the context, 0: never */
     char key_file[128];                     /* path of the key of a service, any name */
 };
 
