@@ -75,9 +75,19 @@ modèle s'ils sont installés ; services llama.cpp, Ollama, OpenAI et Claude. Le
 - gemma 4 12B, horloge, réflexion « medium », 28/12/2026 : échec aussi. Fonctions inventées
   (`Circle`, `Line`, `GetTime`), fichier réécrit huit fois mais compilé deux fois seulement, puis
   arrêt sur un programme jamais compilé. Autodocs non consultées.
+- Muse-Glimmer-1.5 30B (IQ3_XXS, llama.cpp sur le MacBook Air M2, contexte 32k), 28/12/2026 :
+  6 tokens/s à froid ; 36 cas sur 39 avec 512 tokens de réflexion (1 328 s). Il réfléchit même
+  avec `reasoning_budget_tokens: 0` : série sans réflexion non passée. Écarts : `copy` et
+  `lha_make` (il regarde d'abord), `c_build` (compile et lance d'un coup, ce qui se défend).
+  Horloge : rien d'écrit à 10 min ; relancé avec 30 min (la lenteur ne gêne pas l'utilisateur),
+  fichier écrit et compilé, une seule erreur, `DrawLine` inventée, comprise à la fin mais pas
+  corrigée à temps. Remplacée à la main par `Move` et `Draw`, l'horloge marche ; couleurs
+  fausses (fond magenta, aiguille des secondes invisible). Le meilleur des modèles locaux ici.
 - Constaté pendant ces essais : `List vincludeos3:/Autodocs` et `Search vincludeos3:/Autodocs ...
   ALL` répondent « object not found », alors que `Search vincludeos3:/Autodocs/graphics.doc`
-  marche. Un modèle qui ne connaît pas le nom du fichier ne peut donc pas y chercher.
+  marche. Un modèle qui ne connaît pas le nom du fichier ne peut donc pas y chercher. Muse y a
+  perdu une vingtaine de minutes. De plus, `PROGDIR:` dans une commande de `run` désigne `C:`
+  et non le tiroir de GuruCode.
 - LFM3 1.7B (Q8_0), 26/12/2026 : 10 cas sur 16 sans réflexion (13 s), 11 sur 15
   avec réflexion de 512 tokens (`no_tool` non passé). Format des appels toujours
   valide ; commandes simples justes, mais erreurs dès qu'il faut deux étapes ou
