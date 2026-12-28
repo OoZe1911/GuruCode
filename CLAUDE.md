@@ -63,6 +63,21 @@ modèle s'ils sont installés ; services llama.cpp, Ollama, OpenAI et Claude. Le
   `vc` corrigées une à une, mais fonctions inventées (`GetSystemTime`, `TickClock`), cherchées
   ensuite dans les en-têtes (`grep`, `2>NIL:`) au lieu des Autodocs. Réglages : `qwen.conf`,
   sur l'Amiga seulement.
+- Évaluation de modèles (demandée par l'utilisateur, 28/12/2026) : les juger tels quels, sans
+  ajouter de fiche pour eux. Trois épreuves : les 39 cas, la vitesse, l'horloge à aiguilles en C
+  dans GuruCode, arrêtée à 10 min. Sur l'Amiga, lancer par `Run ... >sortie` dans un tiroir à
+  part : deux modèles sur deux serveurs peuvent passer en même temps.
+- Inkling-2-Mini (Q2_K_XL, llama.cpp sur le MacBook Air M2, contexte 32k), 28/12/2026 : 7,8
+  tokens/s ; 26 cas sur 39 sans réflexion (994 s), 32 sur 39 avec 512 tokens (718 s). Il
+  réfléchit toujours un peu, même avec `reasoning_effort: none` ; `reasoning_budget_tokens: 0`
+  le fait répéter des balises à vide : ne pas couper sa réflexion. Il liste volontiers avant
+  d'agir, d'où plusieurs cas comptés faux. Horloge : aucun fichier écrit en 10 min.
+- gemma 4 12B, horloge, réflexion « medium », 28/12/2026 : échec aussi. Fonctions inventées
+  (`Circle`, `Line`, `GetTime`), fichier réécrit huit fois mais compilé deux fois seulement, puis
+  arrêt sur un programme jamais compilé. Autodocs non consultées.
+- Constaté pendant ces essais : `List vincludeos3:/Autodocs` et `Search vincludeos3:/Autodocs ...
+  ALL` répondent « object not found », alors que `Search vincludeos3:/Autodocs/graphics.doc`
+  marche. Un modèle qui ne connaît pas le nom du fichier ne peut donc pas y chercher.
 - LFM3 1.7B (Q8_0), 26/12/2026 : 10 cas sur 16 sans réflexion (13 s), 11 sur 15
   avec réflexion de 512 tokens (`no_tool` non passé). Format des appels toujours
   valide ; commandes simples justes, mais erreurs dès qu'il faut deux étapes ou
