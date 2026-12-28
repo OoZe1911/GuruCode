@@ -57,7 +57,12 @@ modèle s'ils sont installés ; services llama.cpp, Ollama, OpenAI et Claude. Le
 - Même modèle en version Q2_K_XL (llama.cpp sur le MacBook Air M2, contexte 32k), 28/12/2026 :
   38 cas sur 39 sans réflexion, en 757 s. Seul écart, `lha_one` : il liste l'archive avant
   d'extraire, ce qui se défend. 45 s pour le premier cas (lecture des consignes), puis 6 à
-  58 s par cas ; écriture 5,7 tokens/s. Pas encore essayé avec GuruCode lui-même.
+  58 s par cas ; écriture 5,7 tokens/s, puis 3,6 (le MacBook chauffe sans doute).
+  Dans GuruCode sous WinUAE, sans réflexion, horloge à aiguilles en C (la tâche réussie par
+  `gpt-6.2-sol`) : arrêtée sans succès après 23 min environ. `window.c` lu d'abord, erreurs de
+  `vc` corrigées une à une, mais fonctions inventées (`GetSystemTime`, `TickClock`), cherchées
+  ensuite dans les en-têtes (`grep`, `2>NIL:`) au lieu des Autodocs. Réglages : `qwen.conf`,
+  sur l'Amiga seulement.
 - LFM3 1.7B (Q8_0), 26/12/2026 : 10 cas sur 16 sans réflexion (13 s), 11 sur 15
   avec réflexion de 512 tokens (`no_tool` non passé). Format des appels toujours
   valide ; commandes simples justes, mais erreurs dès qu'il faut deux étapes ou
@@ -464,7 +469,8 @@ fichier arrête le programme avec le numéro de ligne.
 - Pendant l'attente, une mention en italique gris dit ce que fait le modèle, puis
   s'efface (`show_note`) : « Prefilling... » (lecture de la demande, 40 s et plus
   avec un gros modèle ; mot choisi avec l'utilisateur), « Thinking... », puis
-  « Calling a tool... » pendant qu'il écrit l'appel, long pour un fichier.
+  « Calling a tool... » pendant qu'il écrit l'appel, long pour un fichier, y compris quand une phrase
+  précède l'appel (28/12/2026).
 - Appel d'outil en bleu (`CALL_STYLE`), son résultat en gris foncé
   (`RESULT_STYLE`), puis une ligne vide avant la réponse du modèle (demande de
   l'utilisateur, 26/12/2026). Le gras est illisible avec sa police étroite.

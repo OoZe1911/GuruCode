@@ -660,7 +660,11 @@ static void start_thinking(void)
 
 static void start_call(void)
 {
-    if (state != ANSWERING && !(state == THINKING && thinking_shown)) show_note(calling);
+    if (state == ANSWERING) {               /* a few words came before the call */
+        print("\n");
+        state = WAITING;
+    }
+    if (!(state == THINKING && thinking_shown)) show_note(calling);
 }
 
 /* A piece of the answer. FALSE if out of memory. */
