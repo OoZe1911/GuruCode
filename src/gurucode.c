@@ -1384,7 +1384,7 @@ static void show_settings(void)
     Printf("AmiSSL       %s\n", (LONG)(has_tls ? "found" : "not found"));
     Printf("MicroPython  %s\n", (LONG)(has_python ? "found" : "not found"));
     Printf("vbcc         %s\n", (LONG)(has_vbcc ? "found" : "not found"));
-    Printf("Autodocs     %s\n", (LONG)(has_autodocs ? config.autodocs : "not found"));
+    Printf("Autodocs     %s\n", (LONG)(has_autodocs ? autodocs : "not found"));
     Printf("Guides       %ld\n", (LONG)guide_count);
     Printf("Temperature  %s\n", (LONG)(*config.temperature ? config.temperature : "(chosen by the server)"));
 }

@@ -8,6 +8,7 @@
 extern struct buffer guides;                /* added to the system prompt, UTF-8 */
 extern int guide_count;
 extern BOOL has_autodocs;
+extern char autodocs[256];                  /* their drawer, if has_autodocs */
 
 /* Fills them. Guides in C or Python are left out if they cannot be used. */
 BOOL find_guides(BOOL has_c, BOOL has_python);

@@ -83,11 +83,10 @@ modèle s'ils sont installés ; services llama.cpp, Ollama, OpenAI et Claude. Le
   fichier écrit et compilé, une seule erreur, `DrawLine` inventée, comprise à la fin mais pas
   corrigée à temps. Remplacée à la main par `Move` et `Draw`, l'horloge marche ; couleurs
   fausses (fond magenta, aiguille des secondes invisible). Le meilleur des modèles locaux ici.
-- Constaté pendant ces essais : `List vincludeos3:/Autodocs` et `Search vincludeos3:/Autodocs ...
-  ALL` répondent « object not found », alors que `Search vincludeos3:/Autodocs/graphics.doc`
-  marche. Un modèle qui ne connaît pas le nom du fichier ne peut donc pas y chercher. Muse y a
-  perdu une vingtaine de minutes. De plus, `PROGDIR:` dans une commande de `run` désigne `C:`
-  et non le tiroir de GuruCode.
+- Défaut vu pendant ces essais : `List` et `Search ... ALL` sur `vincludeos3:/Autodocs`
+  échouaient. Corrigé le 28/12/2026, voir « Guides ». Les horloges jugées avant ne sont donc
+  pas tout à fait comparables aux suivantes.
+- `PROGDIR:` dans une commande de `run` désigne `C:` et non le tiroir de GuruCode.
 - LFM3 1.7B (Q8_0), 26/12/2026 : 10 cas sur 16 sans réflexion (13 s), 11 sur 15
   avec réflexion de 512 tokens (`no_tool` non passé). Format des appels toujours
   valide ; commandes simples justes, mais erreurs dès qu'il faut deux étapes ou
@@ -409,6 +408,16 @@ Claude, dont le cache des consignes (fait).
 - Autodocs du NDK : trouvées par `vincludeos3:/Autodocs` (assignation faite par
   vbcc, `/` = tiroir parent de `Include_H`), sinon réglage `AUTODOCS`. La fiche
   `autodocs.txt` dit comment y chercher ; elle n'est proposée que si elles existent.
+- `vincludeos3:` désigne deux tiroirs (vbcc et NDK) : ouvrir un fichier marche, mais `List` et
+  `Search ... ALL` ne regardent que le premier. `find_autodocs` donne donc au modèle le vrai
+  chemin (`System:Utils/NDK32/Autodocs`), à côté du sujet de la fiche (28/12/2026).
+- Fouiller toutes les Autodocs prend plus d'une minute et bloque l'écran par VNC. La fiche fait
+  chercher dans `AG/INDEX` (130 Ko, quelques secondes) : `"/Draw"` donne les fonctions dont le
+  nom commence ainsi, et l'absence de réponse prouve que la fonction n'existe pas.
+- Dans cette fiche, un mot comme `DRAWER` à la place du chemin trompait gemma : garder des
+  chemins concrets. Consignes courtes aussi : deux phrases de trop faisaient échouer `doc_search`.
+- Question « DrawLine existe-t-elle, sinon quoi ? » sous WinUAE : Muse répond juste (`Move`,
+  `Draw`, arguments lus) ; gemma trouve qu'elle n'existe pas, puis invente `DrawLine8`.
 - `read` s'arrête au saut de page (code 12) : lu à partir de sa ligne, le texte
   d'une fonction arrive seul (957 octets pour `DrawEllipse`, au lieu de 32 000).
   Un paramètre facultatif « nombre de lignes » était ignoré par gemma.

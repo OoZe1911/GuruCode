@@ -29,7 +29,7 @@ def guides():
             text += (f", in {DOCS}" if name == "autodocs.txt" else "") + "\n"
     return text + c_string("guides.c", "guides_rule")
 
-DOCS = "vincludeos3:/Autodocs"
+DOCS = "System:Utils/NDK32/Autodocs"
 PROMPT = (c_string("gurucode.c", "system_prompt") + c_string("gurucode.c", "drawer_prompt")
           + "Work:Projects/Test" + c_string("gurucode.c", "python_prompt")
           + c_string("gurucode.c", "c_prompt") + guides())
@@ -165,11 +165,14 @@ CASES = {
     call("read", path="PROGDIR:Guides/lha.txt"), result(LHA_GUIDE)],
     command(r"^\s*lha\s+x\s+(-N\s+)?ram:projet\.lha\s+#\?/?lisezmoi\s+ram:\s*$")),
  "doc_search": ([user(RECTFILL), call("read", path="PROGDIR:Guides/autodocs.txt"), result(DOC_GUIDE)],
-    command(r"^\s*search\s+(from\s+)?\"?vincludeos3:/autodocs/graphics\.doc\"?\s+.*rectfill")),
+    command(r"^\s*search\s+(from\s+)?\"?(system:utils/ndk32|vincludeos3:)/autodocs/(graphics\.doc|ag/index)\"?\s+.*rectf")),
+ "doc_index": ([user("Le compilateur dit que DrawLine n'est pas déclarée. Existe-t-elle dans AmigaOS ? Vérifie dans la documentation."),
+    call("read", path="PROGDIR:Guides/autodocs.txt"), result(DOC_GUIDE)],
+    command(r"^\s*search\s+(from\s+)?\"?(system:utils/ndk32|vincludeos3:)/autodocs/ag/index\"?\s+.*draw")),
  "doc_read": ([user(RECTFILL), call("read", path="PROGDIR:Guides/autodocs.txt"), result(DOC_GUIDE),
-    call("run", command=f'Search {DOCS}/graphics.doc "/RectFill"'),
+    call("run", command='Search vincludeos3:/Autodocs/graphics.doc "/RectFill"'),
     result("   125 graphics.library/RectFill\n  5561 .graphics.library/RectFill            graphics.library/RectFill\n")],
-    lambda n, a: n == "read" and a.get("path", "").lower() == f"{DOCS}/graphics.doc".lower()
+    lambda n, a: n == "read" and a.get("path", "").lower() in (f"{DOCS}/graphics.doc".lower(), "vincludeos3:/autodocs/graphics.doc")
         and str(a.get("line")) == "5561"),
  "here_list": ([user("Quels fichiers y a-t-il dans le répertoire courant ?")],
     command(r"^\s*(list|dir)(\s+\"?work:projects/test/?\"?)?(\s+all)?\s*$")),

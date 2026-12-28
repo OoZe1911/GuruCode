@@ -13,6 +13,7 @@
 struct buffer guides;
 int guide_count;
 BOOL has_autodocs;
+char autodocs[256];
 
 static const char guides_prompt[] = "\nGuides, with their subject after the semicolon:\n";
 
@@ -38,11 +39,11 @@ static BOOL usable(const char *name, BOOL has_c, BOOL has_python)
 }
 
 /* Adds the first line of the guide, without its comment marks. */
-static BOOL add_subject(const char *path, BOOL autodocs)
+static BOOL add_subject(const char *path, BOOL with_drawer)
 {
     static const char marks[] = "/*#;\" \t\r\n";
     char line[120], utf8[2 * sizeof line], *p = line;
-    char drawer[2 * sizeof config.autodocs];
+    char drawer[2 * sizeof autodocs];
     BPTR f = Open((STRPTR)path, MODE_OLDFILE);
     size_t n;
 
@@ -54,8 +55,8 @@ static BOOL add_subject(const char *path, BOOL autodocs)
     while (n && strchr(marks, p[n - 1])) p[--n] = 0;
     latin1_to_utf8(p, utf8);
     if (!buffer_add_text(&guides, utf8)) return FALSE;
-    if (!autodocs) return TRUE;
-    latin1_to_utf8(config.autodocs, drawer);
+    if (!with_drawer) return TRUE;
+    latin1_to_utf8(autodocs, drawer);
     return buffer_add_text(&guides, ", in ") && buffer_add_text(&guides, drawer);
 }
 
@@ -85,12 +86,17 @@ static BOOL list_guides(BOOL has_c, BOOL has_python)
     return ok && (!guide_count || buffer_add_text(&guides, guides_rule));
 }
 
-static BOOL exists(const char *path)
+/* Finds the real path of the Autodocs. With vincludeos3:, an assign to several
+   drawers, a file opens but List and Search ALL only look in the first one. */
+static BOOL find_autodocs(void)
 {
-    BPTR lock = Lock((STRPTR)path, ACCESS_READ);
+    BPTR lock = Lock((STRPTR)config.autodocs, ACCESS_READ);
 
-    if (lock) UnLock(lock);
-    return lock != 0;
+    if (!lock) return FALSE;
+    if (!NameFromLock(lock, (STRPTR)autodocs, sizeof autodocs))
+        strcpy(autodocs, config.autodocs);
+    UnLock(lock);
+    return TRUE;
 }
 
 BOOL find_guides(BOOL has_c, BOOL has_python)
@@ -101,7 +107,7 @@ BOOL find_guides(BOOL has_c, BOOL has_python)
     BOOL ok;
 
     me->pr_WindowPtr = (APTR)-1;
-    has_autodocs = has_c && exists(config.autodocs);
+    has_autodocs = has_c && find_autodocs();
     ok = buffer_add_text(&guides, "") && list_guides(has_c, has_python);
     me->pr_WindowPtr = window;
     return ok;
