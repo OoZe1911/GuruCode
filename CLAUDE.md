@@ -54,6 +54,10 @@ modèle s'ils sont installés ; services llama.cpp, Ollama, OpenAI et Claude. Le
   sans erreur en 70 s environ. Lecture 20 tokens/s, écriture 10 à 12 : 40 à 50 s
   avant la première réponse, le temps de lire les consignes (1 136 tokens avec la
   question ; la suite est reprise du cache du serveur).
+- Même modèle en version Q2_K_XL (llama.cpp sur le MacBook Air M2, contexte 32k), 28/12/2026 :
+  38 cas sur 39 sans réflexion, en 757 s. Seul écart, `lha_one` : il liste l'archive avant
+  d'extraire, ce qui se défend. 45 s pour le premier cas (lecture des consignes), puis 6 à
+  58 s par cas ; écriture 5,7 tokens/s. Pas encore essayé avec GuruCode lui-même.
 - LFM3 1.7B (Q8_0), 26/12/2026 : 10 cas sur 16 sans réflexion (13 s), 11 sur 15
   avec réflexion de 512 tokens (`no_tool` non passé). Format des appels toujours
   valide ; commandes simples justes, mais erreurs dès qu'il faut deux étapes ou

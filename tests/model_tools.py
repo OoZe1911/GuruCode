@@ -206,6 +206,7 @@ def main():
     p.add_argument("--budget", type=float, default=60, help="maximum total time, in seconds")
     p.add_argument("--url", default="http://127.0.0.1:8081")
     p.add_argument("--ollama", metavar="MODEL", help="the server is Ollama, with this model")
+    p.add_argument("--key", default="", help="API key of the server, if it wants one")
     o = p.parse_args()
     start, good, done, left = time.time(), 0, 0, []
     for name in o.cases or CASES:
@@ -225,7 +226,8 @@ def main():
         t = time.time()
         try:
             r = urllib.request.Request(o.url + "/v1/chat/completions", json.dumps(body).encode(),
-                                       {"Content-Type": "application/json"})
+                                       {"Content-Type": "application/json",
+                                        **({"Authorization": "Bearer " + o.key} if o.key else {})})
             d = json.load(urllib.request.urlopen(r, timeout=remaining))
         except OSError as e:
             print(f"??  {name:8} stopped: {e}", flush=True); left.append(name); continue
