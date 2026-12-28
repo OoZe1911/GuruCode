@@ -302,7 +302,7 @@ Claude, dont le cache des consignes (fait).
 - Le code de retour vient d'une ligne `Echo` ajoutée après la commande ;
   `FailAt` est nécessaire avant, sinon le Shell s'arrête dès le code 10.
 - Un programme qui reste ouvert doit être lancé par `Run >NIL: <NIL:`, sinon
-  GuruCode l'attend (indiqué au modèle, pas essayé).
+  GuruCode l'attend (indiqué au modèle ; vérifié sur THEA1200 le 28/12/2026).
 - `Cd` ne vaut que pour la commande en cours : chaque commande a son Shell.
 - Aide-mémoire du modèle dans `system_prompt` : pas de « : » après une commande,
   gemma le recopiait (`Dir GuruCode ALL:`).
@@ -637,11 +637,13 @@ tampons en lisant un fichier de 13 Ko en trois fois (contexte de 6 000).
 
 - Fiche ARexx pour MicroPython : attendre, l'utilisateur consulte d'abord sa
   documentation et dira s'il faut une consigne.
-- Proposé par Claude, sans réponse à ce jour : essai sur THEA1200, où GuruCode
-  n'a jamais tourné. Demander l'accord avant de déposer quoi que ce soit sur
-  `USB-Fab`.
+- Premier essai sur THEA1200, fait par l'utilisateur le 28/12/2026 (capture d'écran) :
+  GuruCode dans `System:Utils/Dev/GuruCode`, Muse-Glimmer Q3_K_S sur le Mac Mini, réflexion
+  `medium`. AmiSSL, MicroPython, vbcc et Autodocs trouvés ; ensemble de Mandelbrot en fenêtre
+  de 320x256 écrit, compilé du premier coup et lancé par `Run`. Mémoire non mesurée.
+  Demander l'accord avant de déposer quoi que ce soit sur `USB-Fab`.
 - Pas encore essayé : disque plein, touche Ctrl-C elle-même (seulement
-  `Break`), programme qui reste ouvert lancé par `run`.
+  `Break`).
 - Fichiers d'essai de Claude dans `HDWine/GuruCode/` (`*.txt`, `auto.conf`, qui
   coupe la confirmation des commandes) : à retirer quand ils ne servent plus.
 
