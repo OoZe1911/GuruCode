@@ -195,7 +195,7 @@ settings file:
 | `/help` | show the commands |
 | `/quit` | leave |
 
-Ctrl-C interrupts an answer.
+Esc clears the line you are typing. Ctrl-C interrupts an answer.
 
 ## Tools and safety
 

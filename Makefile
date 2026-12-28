@@ -4,7 +4,7 @@ CC     = /opt/amiga/bin/m68k-amigaos-gcc
 # neighbouring clears (clr.w then clr.l) and leaves 2 bytes uncleared.
 CFLAGS = -noixemul -m68020 -O2 -fno-peephole2 -Wall -Wextra -Wno-pointer-sign \
          -fdata-sections -ffunction-sections
-SOURCES = src/gurucode.c src/config.c src/common.c src/tools.c src/guides.c src/network.c src/json.c src/text.c src/history.c src/url.c src/html.c src/tls.c src/key.c
+SOURCES = src/gurucode.c src/config.c src/common.c src/tools.c src/guides.c src/network.c src/json.c src/text.c src/history.c src/url.c src/html.c src/tls.c src/key.c src/typed.c
 OBJECTS = $(SOURCES:src/%.c=build/%.o)
 
 build/GuruCode: $(OBJECTS)

@@ -211,6 +211,7 @@ Claude, dont le cache des consignes (fait).
 - `src/history.c` : la conversation et l'oubli. Une demande d'outil (`CALL`)
   et son résultat (`RESULT`) partent toujours ensemble.
 - `src/tools.c` : description et exécution des outils.
+- `src/typed.c` : lecture de ce que tape l'utilisateur, touche Échap.
 - `src/guides.c` : liste des fiches et emplacement des Autodocs.
 - `src/key.c` : clef du service distant.
 - `src/tls.c`, `src/url.c`, `src/html.c` : HTTPS, adresses et pages pour `fetch`.
@@ -524,6 +525,13 @@ fichier arrête le programme avec le numéro de ligne.
 - Appel d'outil en bleu (`CALL_STYLE`), son résultat en gris foncé
   (`RESULT_STYLE`), puis une ligne vide avant la réponse du modèle (demande de
   l'utilisateur, 26/12/2026). Le gras est illisible avec sa police étroite.
+- Ce que tape l'utilisateur est en blanc (32), réponses aux confirmations comprises, et une
+  ligne vide sépare question et réponse (demande de l'utilisateur, 28/12/2026).
+- Échap efface la ligne tapée, comme dans OpenCode (`src/typed.c`, 28/12/2026). C'est la console
+  qui édite la ligne et l'efface par Ctrl-X : un filtre d'`input.device` (priorité 51) change donc
+  Échap en Ctrl-X, seulement quand la fenêtre de GuruCode est active ; retiré à la sortie.
+  Vérifié sous WinUAE avec KingCON et la console standard : ligne sur deux rangées, saisie
+  pendant une réponse, confirmation, mémoire rendue.
 - Aperçu des fichiers : lignes
   retirées en bleu (33), ajoutées en blanc (32), couleurs présentes même sur un
   Workbench à 4 couleurs ; vérifié dans KingCON.

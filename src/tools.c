@@ -14,6 +14,7 @@
 #include "tools.h"
 #include "text.h"
 #include "tls.h"
+#include "typed.h"
 #include "url.h"
 
 const char tools_json[] =
@@ -306,8 +307,7 @@ static char ask_user(int *flag, const char *what, BOOL view)
     drop_typed_ahead();
     for (;;) {
         print(view ? "Yes / No / Always / View all? " : "Yes / No / Always? ");
-        Flush(Output());
-        if (!FGets(Input(), (STRPTR)line, sizeof line - 1)) {
+        if (!read_typed("", line, sizeof line)) {
             print("\n");
             return 'n';
         }

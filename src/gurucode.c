@@ -19,6 +19,7 @@
 #include "network.h"
 #include "text.h"
 #include "tls.h"
+#include "typed.h"
 
 long __stack = 65536;                       /* for AmiSSL; needs ___stkinit, see Makefile */
 
@@ -113,7 +114,7 @@ static const char help_text[] =
     "/settings          show the current settings\n"
     "/help              show this list\n"
     "/quit, /exit       leave GuruCode (or Ctrl-\\)\n"
-    "Ctrl-C interrupts an answer.\n";
+    "Esc clears the line you are typing, Ctrl-C interrupts an answer.\n";
 
 static LONG context;                        /* of the model, in tokens */
 
@@ -1488,22 +1489,22 @@ static LONG chat_loop(void)
     show_model();
     Printf("Drawer       ");
     print(drawer);
-    print("\n\nType /help for commands.\n");
+    print("\n\nType /help for commands.\n\n");
     for (;;) {
         char *s = input_line;
         LONG n;
 
-        print("> ");
-        Flush(Output());
-        if (!FGets(Input(), (STRPTR)input_line, sizeof input_line - 1)) break;
+        if (!read_typed("> ", input_line, sizeof input_line)) break;
         n = strlen(s);
         while (n && (s[n - 1] == '\n' || s[n - 1] == ' ')) s[--n] = 0;
         while (*s == ' ') s++;
         if (!interactive) Printf("%s\n", (LONG)s);  /* questions read from a file */
         if (!*s) continue;
+        if (same_word(s, "/quit") || same_word(s, "/exit")) return status;
+        print("\n");                        /* the answer stands apart */
         if (*s != '/') status = ask(s);
-        else if (same_word(s, "/quit") || same_word(s, "/exit")) return status;
         else command(s);
+        print("\n");
     }
     print("\n");
     return status;
@@ -1630,7 +1631,9 @@ int main(void)
         find_drawer();
         if (!find_guides(has_vbcc, has_python)) print("Not enough memory for the guides.\n");
         if (chat) show_logo(has_network);
+        typed_open();
         if (query_server()) status = chat ? chat_loop() : ask((char *)a[A_PROMPT]);
+        typed_close();
         network_end();
         DeletePool(pool);
     }
