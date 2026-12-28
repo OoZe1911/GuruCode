@@ -625,12 +625,41 @@ static BOOL read_output(BPTR f, struct buffer *r)
         && buffer_add_text(r, "]");
 }
 
+/* Shell line that adds the drawer of GuruCode to the command path, or empty. */
+static char path_line[280];
+
+/* Is this command next to GuruCode? If so, let the run tool find it there.
+   Each command has its own Shell: the path of the user does not change. */
+BOOL find_beside(const char *command)
+{
+    static const char start[] = "Path >NIL: \"", end[] = "\" ADD\n";
+    BPTR home = GetProgramDir(), old, lock;
+    BOOL is_file = FALSE;
+
+    if (!home) return FALSE;
+    old = CurrentDir(home);
+    if ((lock = Lock((STRPTR)command, ACCESS_READ))) {
+        is_file = Examine(lock, &fib) && fib.fib_DirEntryType < 0;  /* not a drawer */
+        UnLock(lock);
+    }
+    CurrentDir(old);
+    if (!is_file) return FALSE;
+    strcpy(path_line, start);
+    if (!NameFromLock(home, (STRPTR)path_line + sizeof start - 1,
+                      sizeof path_line - sizeof start - sizeof end)) {
+        *path_line = 0;
+        return FALSE;
+    }
+    strcat(path_line, end);
+    return TRUE;
+}
+
 static BOOL run_command(char *command, struct buffer *r)
 {
     /* Without FailAt, a serious error would stop the Shell before the mark. */
     static const char start[] = "FailAt 2000000000\n";
     static const char end[] = "\nEcho \"" MARK "$RC]\"\n";
-    LONG len = sizeof start + strlen(command) + sizeof end;
+    LONG len = sizeof start + strlen(path_line) + strlen(command) + sizeof end;
     BPTR in, out, f;
     char name[32], *line;
     BOOL stopped, ok;
@@ -646,6 +675,7 @@ static BOOL run_command(char *command, struct buffer *r)
     *line = 0;
     if (!(line = mem_alloc(len))) return FALSE;
     strcpy(line, start);
+    strcat(line, path_line);
     strcat(line, command);
     strcat(line, end);
     in = Open((STRPTR)"NIL:", MODE_OLDFILE);

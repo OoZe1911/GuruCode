@@ -56,7 +56,8 @@ what it found, and works without them:
 | [vbcc](http://www.compilers.de/vbcc.html) | The model can write, compile and correct C programs |
 
 With vbcc, the NDK 3.2 is useful too: the model looks up its Autodocs.
-`micropython` and `vc` must be in the path of the Shell.
+`micropython` and `vc` must be in the path of the Shell. `micropython` may also be in the
+drawer of GuruCode; the one in the path comes first.
 
 ## Installation
 

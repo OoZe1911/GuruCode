@@ -299,6 +299,13 @@ Claude, dont le cache des consignes (fait).
 
 - Au démarrage, `Which >NIL: micropython` (même chemin que `run`) ; s'il est
   trouvé, `python_prompt` s'ajoute aux consignes. `/settings` l'indique.
+- Sinon, `PROGDIR:micropython` est accepté (demandé par l'utilisateur, 28/12/2026) :
+  `find_beside` fait ajouter le tiroir de GuruCode au chemin de chaque commande lancée par
+  `run` (`Path ... ADD`), sans changer celui de l'utilisateur ni les consignes. Vérifié sous
+  WinUAE avec une espace dans le chemin ; un tiroir nommé `micropython` est ignoré. La version
+  n'est pas contrôlée : le premier trouvé dans le chemin est utilisé, même ancien.
+- Essais sous WinUAE : un fichier remplacé par un tiroir du même nom depuis le Mac reste un
+  fichier pour l'Amiga. Faire ce genre de changement depuis l'Amiga.
 - Le modèle écrit un script dans `T:` avec `write`, puis le lance avec `run` :
   deux confirmations. `-c` est évité, à cause des guillemets d'AmigaDOS.
 - Constaté le 25/12/2026 sur la version compilée ce jour-là : `x**0.5` est

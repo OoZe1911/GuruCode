@@ -1625,7 +1625,7 @@ int main(void)
         BOOL chat = !a[A_PROMPT] || !*(char *)a[A_PROMPT], has_network = network_available();
 
         has_tls = tls_available();
-        has_python = found("Which >NIL: micropython");
+        has_python = found("Which >NIL: micropython") || find_beside("micropython");
         has_vbcc = found("Which >NIL: vc");
         find_drawer();
         if (!find_guides(has_vbcc, has_python)) print("Not enough memory for the guides.\n");
