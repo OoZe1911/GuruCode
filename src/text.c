@@ -138,6 +138,17 @@ int has_comment(const char *command)
     return 0;
 }
 
+int goes_on(char *line)
+{
+    size_t n = strlen(line);
+
+    while (n && strchr(" \t\r\n", line[n - 1])) n--;
+    if (!n || line[n - 1] != '\\') return 0;
+    line[n - 1] = 0;
+    strcat(line, "\n");
+    return 1;
+}
+
 int last_command_is(const char *command, const char *name)
 {
     const char *p, *line = command;

@@ -197,6 +197,10 @@ settings file:
 
 Esc clears the line you are typing. Ctrl-C interrupts an answer.
 
+The console limits a line to about 1000 characters, or 500 with KingCON. For a longer
+request, or one with several lines, end the line with `\`: GuruCode shows `>>` and
+waits for the next line.
+
 ## Tools and safety
 
 The model has five tools: `read`, `write`, `edit`, `run` (an AmigaDOS command) and

@@ -136,6 +136,17 @@ int main(void)
     check("search, derniere ligne", YES(last_command_is("List\n  SEARCH a x\n \n", "search")), "oui");
     check("search, premiere ligne", YES(last_command_is("Search a x\nList", "search")), "non");
     check("autre commande", YES(last_command_is("SearchAll x", "search")), "non");
+    {
+        char l[40];
+        #define GOES(x) (strcpy(l, x), goes_on(l) ? l : "end")
+        check("suite", GOES("one \\\n"), "one \n");
+        check("suite, espaces", GOES("one\\  \n"), "one\n");
+        check("suite, ligne vide", GOES("\\\n"), "\n");
+        check("suite, deux barres", GOES("a\\\\\n"), "a\\\n");
+        check("suite, sans fin de ligne", GOES("a\\"), "a\n");
+        check("fin", GOES("a\\b\n"), "end");
+        check("fin, ligne vide", GOES("\n"), "end");
+    }
     check("commande vide", YES(last_command_is("", "search")), "non");
     latin1_to_utf8("\xE9t\xE9", u);
     check("vers utf8", u, "été");

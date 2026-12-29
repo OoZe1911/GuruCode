@@ -24,6 +24,10 @@ int has_comment(const char *command);
 /* Is `name` the command of the last line? Capitals do not matter. */
 int last_command_is(const char *command, const char *name);
 
+/* Does this typed line end with a \ (spaces may follow)? If so the \ is removed,
+   in place, and the line ends with a newline: the request goes on. */
+int goes_on(char *line);
+
 /* Removes the console control sequences whole (colours, cursor...), in place.
    Returns the new length. */
 long strip_sequences(char *p, long len);

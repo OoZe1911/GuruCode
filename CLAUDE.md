@@ -559,6 +559,11 @@ fichier arrête le programme avec le numéro de ligne.
   Échap en Ctrl-X, seulement quand la fenêtre de GuruCode est active ; retiré à la sortie.
   Vérifié sous WinUAE avec KingCON et la console standard : ligne sur deux rangées, saisie
   pendant une réponse, confirmation, mémoire rendue.
+- Longueur d'une ligne tapée, mesurée sous WinUAE le 29/12/2026 : 511 caractères avec KingCON
+  (`KCON:`), 1 022 avec la console standard (`CON:`) ; au-delà, la console ne prend plus rien.
+  Un `\` en fin de ligne continue donc la demande sur la ligne suivante, marquée `>>`
+  (`read_request`, `goes_on`), avec un saut de ligne entre les deux. Une ligne de fichier peut
+  avoir n'importe quelle longueur. Échap n'efface que la ligne en cours, pas les précédentes.
 - Aperçu des fichiers : lignes
   retirées en bleu (33), ajoutées en blanc (32), couleurs présentes même sur un
   Workbench à 4 couleurs ; vérifié dans KingCON.
@@ -679,8 +684,8 @@ tampons en lisant un fichier de 13 Ko en trois fois (contexte de 6 000).
   Demander l'accord avant de déposer quoi que ce soit sur `USB-Fab`.
 - Pas encore essayé : disque plein, touche Ctrl-C elle-même (seulement
   `Break`).
-- Fichiers d'essai de Claude dans `HDWine/GuruCode/` (`*.txt`, `auto.conf`, qui
-  coupe la confirmation des commandes) : à retirer quand ils ne servent plus.
+- `HDWine/GuruCode/essai-ecran3` : le Mandelbrot terminé par Muse. Les autres essais de Claude
+  ont été retirés le 29/12/2026.
 
 ## Tests
 

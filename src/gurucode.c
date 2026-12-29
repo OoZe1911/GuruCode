@@ -115,6 +115,7 @@ static const char help_text[] =
     "/settings          show the current settings\n"
     "/help              show this list\n"
     "/quit, /exit       leave GuruCode (or Ctrl-\\)\n"
+    "A \\ at the end of a line continues your request on the next line.\n"
     "Esc clears the line you are typing, Ctrl-C interrupts an answer.\n";
 
 static LONG context;                        /* of the model, in tokens */
@@ -1502,9 +1503,34 @@ static void command(char *s)
     if (error) Printf("%s: %s\n", (LONG)s, (LONG)error);
 }
 
+/* Reads a whole request: a \ at the end of a line continues it on the next one,
+   because consoles limit a line (KingCON to 511 characters, CON: to 1022).
+   Empty without enough memory. FALSE at the end of the input. */
+static BOOL read_request(struct buffer *request, BOOL interactive)
+{
+    char line[1024];
+    const char *mark = "> ";
+    BOOL whole, more = FALSE;
+
+    request->n = 0;
+    do {
+        if (!read_typed(mark, line, sizeof line))
+            return request->n && !interactive;  /* a file may end anywhere */
+        whole = strchr(line, '\n') != NULL;     /* else the rest is still to be read */
+        if (whole) more = goes_on(line);
+        if (!buffer_add_text(request, line)) {
+            print("Not enough memory for this request.\n");
+            request->n = 0;
+            return TRUE;
+        }
+        mark = whole ? ">> " : "";
+    } while (!whole || more);
+    return TRUE;
+}
+
 static LONG chat_loop(void)
 {
-    static char input_line[1024];
+    static struct buffer request;
     BOOL interactive = IsInteractive(Input());
     LONG status = RETURN_OK;
 
@@ -1513,10 +1539,12 @@ static LONG chat_loop(void)
     print(drawer);
     print("\n\nType /help for commands.\n\n");
     for (;;) {
-        char *s = input_line;
+        char *s;
         LONG n;
 
-        if (!read_typed("> ", input_line, sizeof input_line)) break;
+        if (!read_request(&request, interactive)) break;
+        if (!request.n) continue;
+        s = request.t;
         n = strlen(s);
         while (n && (s[n - 1] == '\n' || s[n - 1] == ' ')) s[--n] = 0;
         while (*s == ' ') s++;
