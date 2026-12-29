@@ -11,7 +11,7 @@ struct config config = {
     AUTODOCS_DEFAULT, 0, 0, 0, ""
 };
 
-static const char *const providers[] = { "llamacpp", "ollama", "openai", "claude" };
+static const char *const providers[] = { "llamacpp", "ollama", "openai", "openrouter", "claude" };
 static const char *const levels[] = { "off", "low", "medium", "high" };
 
 static char lower(char c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
@@ -105,7 +105,7 @@ static const char *set_provider(const char *value)
             config.provider = i;
             return NULL;
         }
-    return "expected LLAMACPP, OLLAMA, OPENAI or CLAUDE";
+    return "expected LLAMACPP, OLLAMA, OPENAI, OPENROUTER or CLAUDE";
 }
 
 static const char *set_temperature(const char *value)

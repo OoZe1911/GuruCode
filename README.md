@@ -27,12 +27,13 @@ You have about 50 MB of free memory.
 The model itself does not run on the Amiga. It runs on another computer of your
 network, or on an internet service.
 
-GuruCode is written in C. The program is about 80 KB, and the longest work
+GuruCode is written in C. The program is about 85 KB, and the longest work
 measured so far took less than 60 KB for the conversation and its buffers, not
 counting a 64 KB stack and AmiSSL.
 
-**Status:** young project, version 0.9. So far it has only been tested under
-WinUAE (68040, AmigaOS 3.2.3), not yet on a real Amiga.
+**Status:** young project, version 0.9. It is tested under WinUAE (68040,
+AmigaOS 3.2.3), and a first try on THEA1200 went well. It has not been tried yet on a
+real Amiga.
 
 ## What you need
 
@@ -43,15 +44,15 @@ Required:
 - a model that can call tools, on one of these:
   - [llama.cpp](https://github.com/ggml-org/llama.cpp) (`llama-server`)
   - [Ollama](https://ollama.com)
-  - the API of Anthropic (Claude) or OpenAI, with your own key (these two also
-    need AmiSSL)
+  - the API of Anthropic (Claude), OpenAI or [OpenRouter](https://openrouter.ai), with
+    your own key (these also need AmiSSL)
 
 Recommended, **but not required**. GuruCode looks for them when it starts, shows
 what it found, and works without them:
 
 | Software | What it adds |
 |---|---|
-| [AmiSSL](https://github.com/jens-maus/amissl) 6.1 or later | HTTPS: Claude, OpenAI, and secure internet pages and downloads |
+| [AmiSSL](https://github.com/jens-maus/amissl) 6.1 or later | HTTPS: Claude, OpenAI, OpenRouter, and secure internet pages and downloads |
 | [MicroPython](https://github.com/OoZe1911/micropython-amiga-port) | The model can write and run small scripts, for example to calculate |
 | [vbcc](http://www.compilers.de/vbcc.html) | The model can write, compile and correct C programs |
 
@@ -65,7 +66,8 @@ There is no ready-made archive yet: see [Building](#building). Then copy these t
 one drawer of the Amiga:
 
 - `build/GuruCode`
-- `GuruCode.conf`, and `claude.conf` or `openai.conf` if you use these services
+- `GuruCode.conf`, and `claude.conf`, `openai.conf` or `openrouter.conf` if you use these
+  services
 - the `Guides` drawer
 
 ## Settings
@@ -77,8 +79,8 @@ which is then read **instead** of it, not in addition:
 GuruCode CONFIG claude.conf
 ```
 
-Three files are provided as a start: `GuruCode.conf` (llama.cpp and Ollama),
-`claude.conf` and `openai.conf`. For example, for llama.cpp on another computer:
+Four files are provided as a start: `GuruCode.conf` (llama.cpp and Ollama),
+`claude.conf`, `openai.conf` and `openrouter.conf`. For example, for llama.cpp on another computer:
 
 ```
 # A comment has a line of its own.
@@ -97,11 +99,11 @@ program and shows the number of the line.
 
 | Setting | Values | Default | Meaning |
 |---|---|---|---|
-| `PROVIDER` | `LLAMACPP`, `OLLAMA`, `OPENAI`, `CLAUDE` | `LLAMACPP` | What runs the model |
+| `PROVIDER` | `LLAMACPP`, `OLLAMA`, `OPENAI`, `OPENROUTER`, `CLAUDE` | `LLAMACPP` | What runs the model |
 | `ENDPOINT` | `http://host:port/path` or `https://...` | `http://127.0.0.1:8081/v1` | Its address, see below. Without a port: 80, or 443 for https |
 | `MODEL` | a name | none | Name of the model. Required, except with llama.cpp |
-| `KEYFILE` | a path | none | File holding your key, alone on its first line. Required by `OPENAI` and `CLAUDE`, unused by the others |
-| `CONTEXT` | `AUTO`, or tokens (256 at least) | `AUTO` | Size of the conversation. Beyond it, the oldest messages are forgotten. `AUTO` asks llama.cpp or Ollama, and means 65536 with `OPENAI` and `CLAUDE` |
+| `KEYFILE` | a path | none | File holding your key, alone on its first line. Required by `OPENAI`, `OPENROUTER` and `CLAUDE`, unused by the others |
+| `CONTEXT` | `AUTO`, or tokens (256 at least) | `AUTO` | Size of the conversation. Beyond it, the oldest messages are forgotten. `AUTO` asks llama.cpp or Ollama, and means 65536 with `OPENAI`, `OPENROUTER` and `CLAUDE` (less if the model of OpenRouter has less) |
 | `AUTOCOMPACT` | `OFF`, or a percentage from `30` to `95` | `OFF` | When the conversation fills this part of the context, the model replaces it with a summary, as `/compact` does. It comes earlier if the thinking and the answer would no longer fit. If there is no room left for a summary, or if it fails, the oldest messages are forgotten, as with `OFF` |
 
 Usual addresses:
@@ -111,6 +113,7 @@ Usual addresses:
 | `LLAMACPP` | `http://192.168.1.20:8081/v1` (address and port of your server) |
 | `OLLAMA` | `http://192.168.1.20:11434/v1` |
 | `OPENAI` | `https://api.openai.com/v1` |
+| `OPENROUTER` | `https://openrouter.ai/api/v1` |
 | `CLAUDE` | `https://api.anthropic.com/v1` |
 
 **Thinking and answers**
@@ -118,7 +121,7 @@ Usual addresses:
 | Setting | Values | Default | Meaning |
 |---|---|---|---|
 | `THINKING` | `OFF`, `LOW`, `MEDIUM`, `HIGH` | `MEDIUM` | How much the model thinks before it answers. Some models do not accept `OFF` |
-| `THINKTOKENS` | tokens (64 at least) | `2048` | Longest thinking at `MEDIUM`; a quarter of it at `LOW`, four times as much at `HIGH`, never more than half of the context. An exact limit with llama.cpp only: `OPENAI` and `CLAUDE` just get more room for the whole answer, and Ollama follows the level alone |
+| `THINKTOKENS` | tokens (64 at least) | `2048` | Longest thinking at `MEDIUM`; a quarter of it at `LOW`, four times as much at `HIGH`, never more than half of the context. An exact limit with llama.cpp only: `OPENAI`, `OPENROUTER` and `CLAUDE` just get more room for the whole answer, and Ollama follows the level alone |
 | `ANSWERTOKENS` | tokens (64 at least) | `4096` | Longest answer, never more than a quarter of the context. Raise it if long files are cut short |
 | `TEMPERATURE` | `AUTO`, or a number such as `0.7` | `AUTO` | `0` for steady answers, `1` for more variety. `AUTO` leaves it to the server. Keep `AUTO` with `CLAUDE`, which refuses any other value |
 
@@ -147,17 +150,23 @@ the model and the size of its context are read from the server.
 **Ollama:** `MODEL` is required, and the default context of Ollama is often too
 small. At least 16384 tokens (`num_ctx`) are advised.
 
-**Claude and OpenAI:** put your key alone on the first line of a file, with any
+**Claude, OpenAI and OpenRouter:** put your key alone on the first line of a file, with any
 name you like. Write its path after `KEYFILE` in the settings of that service,
 then use them:
 
 ```
 GuruCode CONFIG claude.conf
 GuruCode CONFIG openai.conf
+GuruCode CONFIG openrouter.conf
 ```
 
+OpenRouter gives access to the models of many companies with a single key. Their names
+start with the company, such as `openai/gpt-6-luna`. Your requests go through
+OpenRouter, then to the company that runs the model.
+
 `/model list` shows the models you can use. Every request is paid for, so set a
-spending limit on your account.
+spending limit on your account. The list of OpenRouter is long: ask for a part of it,
+such as `/model list glm`.
 
 The key is only sent over HTTPS, with the certificate of the server checked. The
 file tools refuse to open the file of `KEYFILE` and any `.key` file, and the key
@@ -217,7 +226,7 @@ What the model reads is sent to the server you chose.
 ## Guides
 
 The `Guides` drawer holds short notes and examples that the model reads when it
-needs them, such as how to open a window in C or how to use LhA. Add your own:
+needs them, such as how to open a window or a screen in C, or how to use LhA. Add your own:
 the first line tells the subject. `.txt` and `.rexx` files are always offered,
 `.c` files if vbcc is there, `.py` files if MicroPython is there.
 

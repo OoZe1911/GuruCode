@@ -199,6 +199,11 @@ int main(void)
         check("summary", strchr(history_last()->text, '\n'), "\ns");
     }
     history_clear();
+    {
+        char l[] = "{\"item\":{\"a\":[\"}\"]},\"b\":1}", *item = json_member(l, "item");
+        *json_end(item) = 0;
+        check("fin de valeur", item, "{\"a\":[\"}\"]}");
+    }
     check("complet", json_is_complete(" {\"a\":\"}\",\"b\":[1]} ") ? "oui" : "non", "oui");
     check("incomplet", json_is_complete("{\"a\":\"b}") || json_is_complete("{\"a\":[1}") || json_is_complete("") ? "oui" : "non", "non");
     check("memoire", mem_used || history_bytes() ? "fuite" : "", "");
@@ -216,7 +221,7 @@ int main(void)
         check("budget low", config_think_budget(100000) == 512 ? "ok" : "", "ok");
         check("provider", config_set("PROVIDER", "Ollama"), NULL);
         check("provider name", config_provider_name(), "ollama");
-        check("bad provider", config_set("PROVIDER", "x"), "expected LLAMACPP, OLLAMA, OPENAI or CLAUDE");
+        check("bad provider", config_set("PROVIDER", "x"), "expected LLAMACPP, OLLAMA, OPENAI, OPENROUTER or CLAUDE");
         check("endpoint", config_set("ENDPOINT", "http://mac.local:1234/v1/"), NULL);
         check("host", config.host, "mac.local");
         check("path", config.path, "/v1");

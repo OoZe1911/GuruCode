@@ -324,13 +324,16 @@ static void put_responses_body(void)
     put(",\"reasoning\":{\"effort\":\"");
     put(budget ? config_thinking_name() : "none");
     put(budget && config.show_thinking ? "\",\"summary\":\"auto\"}" : "\"}");
+    /* Claude only caches when asked to; the other models ignore this. */
+    if (config.provider == OPENROUTER) put(",\"cache_control\":{\"type\":\"ephemeral\"}");
     put(",\"instructions\":\"");
     put_instructions();
     put("\",\"input\":[");
     for (m = history_first(); m; m = m->next) {
         if (m != history_first()) put(",");
         if (m->role == THOUGHT) {
-            put_thoughts(m->text);
+            if (config.provider == OPENROUTER) put(m->text);
+            else put_thoughts(m->text);
             continue;
         }
         if (m->role == USER) put("{\"role\":\"user\",\"content\":\"");
@@ -451,7 +454,7 @@ static void put_body(void)
 
     LONG budget = config_think_budget(context);
 
-    if (config.provider == OPENAI) {
+    if (config.provider == OPENAI || config.provider == OPENROUTER) {
         put_responses_body();
         return;
     }
@@ -539,8 +542,8 @@ static BOOL send_request(void)
     put_body();
     size = count_end();
 
-    put_request_line("POST ", config.path, config.provider == OPENAI ? "/responses"
-                     : config.provider == CLAUDE ? "/messages" : "/chat/completions");
+    put_request_line("POST ", config.path, config.provider == OPENAI || config.provider == OPENROUTER
+                     ? "/responses" : config.provider == CLAUDE ? "/messages" : "/chat/completions");
     put("Content-Type: application/json\r\nContent-Length: ");
     put_number(size);
     put("\r\n\r\n");
@@ -721,21 +724,36 @@ static BOOL is_text(const char *json, const char *text)
     return json && *json == '"' && !strncmp(json + 1, text, n) && json[n + 1] == '"';
 }
 
-static BOOL receive_event(char *l)          /* Responses */
+/* Defined below. */
+static BOOL store_call(int i);
+static BOOL store_answer(void);
+
+/* Responses. For OpenRouter, the items are stored as they come, and the thinking
+   as it is: its form depends on the model, and Claude checks the order. */
+static BOOL receive_event(char *l)
 {
+    BOOL in_order = config.provider == OPENROUTER;
     char *type = json_member(l, "type"), *item = json_member(l, "item");
     char *kind = json_member(item, "type"), *t, *name;
 
     if (is_text(type, "response.output_text.delta"))
         return receive_text(json_string(json_member(l, "delta")));
-    if (is_text(type, "response.reasoning_summary_text.delta")) {
+    if (is_text(type, "response.reasoning_summary_text.delta")
+        || is_text(type, "response.reasoning_text.delta")) {
         if ((t = json_string(json_member(l, "delta"))) && state == THINKING) show_thought(t);
-    } else if (is_text(type, "response.reasoning_summary_text.done")) {
+    } else if (is_text(type, "response.reasoning_summary_text.done")
+               || is_text(type, "response.reasoning_text.done")) {
         if (state == THINKING) show_thought("\n");
     } else if (is_text(type, "response.output_item.added")) {
         if (is_text(kind, "reasoning")) start_thinking();
         else if (is_text(kind, "function_call")) start_call();
+        else if (in_order && state == ANSWERING) print("\n");
     } else if (is_text(type, "response.output_item.done")) {
+        if (in_order && is_text(kind, "message")) return store_answer();
+        if (in_order && is_text(kind, "reasoning")) {
+            *json_end(item) = 0;
+            return history_add(THOUGHT, item) != NULL;
+        }
         if (is_text(kind, "reasoning")) {
             t = json_string(json_member(item, "encrypted_content"));
             return !t || (buffer_add_text(&thoughts, t) && buffer_add(&thoughts, '\n'));
@@ -745,7 +763,8 @@ static BOOL receive_event(char *l)          /* Responses */
             t = json_string(json_member(item, "arguments"));
             calls[call_count].arguments.n = 0;
             calls[call_count].tool = (name = json_string(name)) ? tool_index(name) : UNKNOWN_TOOL;
-            return !t || buffer_add_text(&calls[call_count++].arguments, t);
+            if (!buffer_add_text(&calls[call_count++].arguments, t ? t : "")) return FALSE;
+            return !in_order || store_call(call_count - 1);
         }
     } else if (is_text(type, "response.completed") || is_text(type, "response.incomplete")) {
         done = TRUE;
@@ -900,7 +919,7 @@ static BOOL receive_answer(LONG code)
             server_error(error, 0);
             return FALSE;
         }
-        if (!(config.provider == OPENAI ? receive_event(l)
+        if (!(config.provider == OPENAI || config.provider == OPENROUTER ? receive_event(l)
               : config.provider == CLAUDE ? receive_claude(l) : receive_chunk(l))) { r = -1; break; }
     }
     if (state == THINKING) show_thinking(FALSE);
@@ -1024,7 +1043,32 @@ static LONG query_ollama(void)
     return n;
 }
 
-/* OpenAI or Claude, which are asked nothing here. Same result. */
+/* Every model of OpenRouter has its own limit. Also finds a wrong name at once. */
+static LONG query_openrouter(void)
+{
+    static const char start[] = "/model/";
+    char end[sizeof start + sizeof config.model], *p;
+    LONG code, n = 0;
+
+    strcpy(end, start);
+    strcat(end, config.model);
+    for (p = end; *p; p++) if ((unsigned char)*p <= ' ') *p = '_';  /* in an address */
+    show_note("Connecting... ");
+    code = get(config.path, end);
+    show_note(NULL);
+    if (code == 200 && skip_to("\"context_length\":")) n = read_number();
+    else if (code && code != 200) {
+        if (read_error_body()) server_error(received.t, code);
+        else Printf("The server refused this model (%ld).\n", code);
+        if (code == 404) print("MODEL starts with the company, such as openai/gpt-6-luna.\n");
+        n = -1;
+    }
+    while (response_byte() >= 0) ;          /* to keep the connection */
+    network_keep();
+    return n;
+}
+
+/* The paid services. OpenAI and Claude are asked nothing here. Same result. */
 static LONG query_service(void)
 {
     const char *error = NULL;
@@ -1034,11 +1078,11 @@ static LONG query_service(void)
     else if (!has_tls) print("https needs AmiSSL 6.1 or later, which is not installed.\n");
     else if (!*config.key_file) print("This service needs your key: set KEYFILE to the path of the file that holds it.\n");
     else if ((error = key_load())) Printf("%s: %s.\n", (LONG)config.key_file, (LONG)error);
-    else return 0;
+    else return config.provider == OPENROUTER ? query_openrouter() : 0;
     return -1;
 }
 
-/* Used when nobody tells. These models have room for much more, but the whole
+/* Used when CONTEXT is AUTO. These models have room for much more, but the whole
    conversation is sent, and paid for, at every step. */
 #define SERVICE_CONTEXT 65536
 
@@ -1056,8 +1100,8 @@ static BOOL query_server(void)
     }
     /* Never more than the server has; 8192 if nobody knows. */
     context = config.context;
-    if (!context || (announced && context > announced))
-        context = announced ? announced : config.provider >= OPENAI ? SERVICE_CONTEXT : 8192;
+    if (!context && config.provider >= OPENAI) context = SERVICE_CONTEXT;
+    if (!context || (announced && context > announced)) context = announced ? announced : 8192;
     tools_set_limit(context);
     return TRUE;
 }
@@ -1129,7 +1173,7 @@ static BOOL make_room(void)
         Printf("%ld", (LONG)n);
         print(" older messages forgotten.]\n");
         /* Claude refuses thinking whose past has changed. */
-        if (config.provider == CLAUDE) history_remove_thoughts();
+        if (config.provider >= OPENROUTER) history_remove_thoughts();
     }
     return TRUE;
 }
@@ -1208,12 +1252,12 @@ static BOOL run_calls(void)
     return go_on;
 }
 
-/* Stores what the model just sent; receive_claude already did it. */
+/* Stores what the model just sent, unless it was done on arrival. */
 static BOOL store_turn(void)
 {
     int i;
 
-    if (config.provider == CLAUDE) return TRUE;
+    if (config.provider >= OPENROUTER) return TRUE;
     if (call_count && thoughts.n && !history_add(THOUGHT, thoughts.t)) return FALSE;
     if (!store_answer()) return FALSE;
     for (i = 0; i < call_count; i++)
@@ -1433,7 +1477,8 @@ static void list_models(const char *text)
 
     SetSignal(0, SIGBREAKF_CTRL_C);
     show_note("Asking the server... ");
-    code = get(config.path, config.provider == CLAUDE ? "/models?limit=1000" : "/models");
+    code = get(config.path, config.provider == CLAUDE ? "/models?limit=1000"
+               : config.provider == OPENROUTER ? "/models?supported_parameters=tools" : "/models");
     show_note(NULL);
     if (code == 200) {
         while (skip_to("\"id\"") && skip_to("\"")) {
@@ -1484,7 +1529,8 @@ static void command(char *s)
         char before[sizeof config.model];
 
         strcpy(before, config.model);
-        if (*value && !(error = config_set("MODEL", value)) && config.provider == OLLAMA
+        if (*value && !(error = config_set("MODEL", value))
+            && (config.provider == OLLAMA || config.provider == OPENROUTER)
             && !query_server()) strcpy(config.model, before);
         if (!error) Printf("Model: %s\n",
                            (LONG)(*config.model ? config.model : "(chosen by the server)"));

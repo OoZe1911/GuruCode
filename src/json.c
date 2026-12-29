@@ -37,6 +37,8 @@ static char *after_value(char *p)
     return p;
 }
 
+char *json_end(char *p) { return after_value(p); }
+
 char *json_member(char *p, const char *name)
 {
     size_t n = strlen(name);

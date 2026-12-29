@@ -74,7 +74,7 @@ int main(void)
     struct Menu *menus = NULL;
     APTR vi = NULL;
     BOOL quit = FALSE;
-    int x, y, result = 20;
+    int x, y, top, height, result = 20;
 
     /* A mode of this size with 256 colours, AGA or graphics card */
     ULONG mode = BestModeID(BIDTAG_NominalWidth, WIDTH, BIDTAG_NominalHeight, HEIGHT,
@@ -84,15 +84,19 @@ int main(void)
     s = OpenScreenTags(NULL,
         SA_DisplayID, mode, SA_Width, WIDTH, SA_Height, HEIGHT, SA_Depth, 8,
         SA_Title, (ULONG)"Example",
-        SA_ShowTitle, FALSE,                /* the window covers the title bar */
         TAG_DONE);
     if (!s) return 20;
     set_palette(s, 0);
 
-    /* Menus and messages need a window: this one covers the screen, unseen. */
+    /* Always leave the title bar of the screen visible: its depth gadget is how the
+       user goes to the other screens. The drawing begins just below. */
+    top = s->BarHeight + 1;
+    height = s->Height - top;
+
+    /* Menus and messages need a window: this one fills the rest, unseen. */
     w = OpenWindowTags(NULL,
         WA_CustomScreen, (ULONG)s,
-        WA_Left, 0, WA_Top, 0, WA_Width, WIDTH, WA_Height, HEIGHT,
+        WA_Left, 0, WA_Top, top, WA_Width, WIDTH, WA_Height, height,
         WA_Backdrop, TRUE, WA_Borderless, TRUE, WA_Activate, TRUE,
         WA_NewLookMenus, TRUE, WA_IDCMP, IDCMP_MENUPICK,
         TAG_DONE);
@@ -103,7 +107,7 @@ int main(void)
         && SetMenuStrip(w, menus)) {
         result = 0;
         /* During a long drawing, answer the messages at each line. */
-        for (y = 0; y < HEIGHT && !quit; y++) {
+        for (y = 0; y < height && !quit; y++) {
             for (x = 0; x < WIDTH; x++) {
                 SetAPen(w->RPort, FIRST + (x + y) % COLOURS);
                 WritePixel(w->RPort, x, y);

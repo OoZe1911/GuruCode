@@ -5,7 +5,8 @@
 /* CALL: a tool call from the model, `text` holds its arguments (JSON).
    RESULT: what the tool returned, linked to its call by `number`.
    THOUGHT: encrypted thinking that the service wants back with the results of
-   the calls that follow it, unchanged. OpenAI: one item per line. Claude: the
+   the calls that follow it, unchanged. OpenAI: one item per line. OpenRouter: one
+   whole item, in JSON. Claude: the
    signature on the first line, then the summary; or an empty line, then data.
    For Claude a CALL starts with its identifier, on a line of its own. */
 enum role { USER, MODEL, CALL, RESULT, THOUGHT };

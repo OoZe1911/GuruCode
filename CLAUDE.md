@@ -8,7 +8,7 @@ l'utilisateur : rester simple, à l'opposé d'Amicode, jugé trop complexe.
 Projet créé le 24/12/2026. État (version 0.9, 27/12/2026) : conversation suivie
 avec oubli par blocs, boucle d'agent, réglages, et les cinq outils `read`,
 `write`, `edit`, `run` et `fetch`, avec confirmation ; MicroPython et vbcc signalés au
-modèle s'ils sont installés ; services llama.cpp, Ollama, OpenAI et Claude. Le `CLAUDE.md` du dossier parent décrit la machine cible
+modèle s'ils sont installés ; services llama.cpp, Ollama, OpenAI, OpenRouter et Claude. Le `CLAUDE.md` du dossier parent décrit la machine cible
 (THEA1200, AmigaOS 3.2.3, RTG, 156 Mo) et les moyens de test ; il est chargé automatiquement.
 
 ## Cible
@@ -196,6 +196,20 @@ Claude, dont le cache des consignes (fait).
   reines avec réflexion renvoyée) réussis. Ordre des blocs, réflexion masquée, refus,
   réponse coupée et oubli : vérifiés avec un faux service local sur le Mac, qui
   contrôlait les signatures. OpenAI et gemma revérifiés ensuite, Ollama non.
+- `PROVIDER = OPENROUTER` (29/12/2026, demandé par un utilisateur de GuruCode) : protocole
+  `/v1/responses`, comme `OPENAI`, réglages dans `openrouter.conf`. Avec `PROVIDER = OPENAI` et
+  l'adresse d'OpenRouter, cela marchait déjà, mais sans cache pour Claude et en perdant la
+  réflexion hors OpenAI. Différences : chaque élément de réflexion est gardé tel quel, dans l'ordre
+  reçu (`THOUGHT`), car sa forme dépend du modèle (`reasoning_text`, signature, texte chiffré) ;
+  `cache_control` est toujours envoyé, seul Claude en a besoin ; `/v1/model/<nom>` donne au
+  démarrage le contexte du modèle et signale un nom faux ; la connexion est gardée ensuite.
+- Essais sous WinUAE le 29/12/2026, deux commandes puis une question : `openai/gpt-6-luna`,
+  `anthropic/claude-haiku-5.5`, `meta/muse-glimmer-1.5` et `z-ai/glm-5.3` réussis, réflexion `low` ;
+  environ 1 à 3 s par étape ; Haiku : 71 à 168 tokens nouveaux par étape au lieu de 2 600 à 2 900.
+  OpenAI et Claude en direct revérifiés ensuite. Pas essayés : `THINKING = OFF`, modèles gratuits,
+  long travail avec oubli ou résumé.
+- `/model list` ne demande à OpenRouter que les modèles avec outils : 368 avec la clef de
+  l'utilisateur, 402 sans clef. Solde : `/api/v1/key` (plafond de la clef) et `/api/v1/credits`.
 - Clef (`src/key.c`) : chemin donné par `KEYFILE`, sans nom imposé ni valeur par
   défaut (décision de l'utilisateur, 27/12/2026). Ce fichier et tout fichier en `.key` sont
   refusés par les outils sur fichiers ; la clef chargée et tout mot de 20
@@ -470,6 +484,9 @@ Claude, dont le cache des consignes (fait).
   Muse : couleur 1 crue blanche (elle est noire, 2 est blanche ; ajouté aux fiches), valeurs de
   `LoadRGB32` sur 8 bits au lieu de 32. Série `model_tools.py` ce jour-là : 41 cas sur 45 avec
   512 tokens de réflexion, en 629 s.
+- La barre de titre d'un écran doit rester visible : son icône de profondeur sert à passer aux
+  autres écrans (demande de l'utilisateur, 29/12/2026). `screen.c` la cachait par
+  `SA_ShowTitle, FALSE`, et Muse avait recopié ce défaut. Corrigé, essayé sous WinUAE.
 - Fiche `fpu.c` (29/12/2026) : en `.c` pour n'être proposée qu'avec vbcc. Compilée et lancée sous
   WinUAE, résultat identique à celui du Mac. Muse l'ouvre aussi quand on demande seulement un
   calcul rapide, mais compile alors normalement (`c_no_fpu_read`).
