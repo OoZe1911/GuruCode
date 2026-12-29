@@ -18,6 +18,10 @@ const char *utf8_to_file(struct utf8 *e, unsigned char o);
 /* Position of `what` in `in` from `start`, or -1. Works on any bytes. */
 long find_bytes(const char *in, long in_len, const char *what, long len, long start);
 
+/* The place of `in` that follows `what` the longest before it differs. Returns how
+   many bytes are the same, 0 if none; `at` tells where they start in `in`. */
+long closest_match(const char *in, long in_len, const char *what, long len, long *at);
+
 /* For AmigaDOS, does this text have a comment, that is a ; outside quotes? */
 int has_comment(const char *command);
 

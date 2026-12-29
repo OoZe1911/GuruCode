@@ -638,15 +638,20 @@ static BOOL receive_calls(char *array)
 static LONG request(void)
 {
     LONG code = -1;
+    BOOL again = TRUE, cut;
 
     do {
         if (config.tls) show_note("Connecting... ");
         if (!network_open(config.host, config.port, config.tls)) break;
         show_note(prefilling);
-        if (send_request() && (code = response_status()) > 0) return code;
+        cut = !send_request();
+        if (!cut && (code = response_status()) > 0) return code;
         network_close();
-        /* The server closed the connection we had kept: open another one. */
-    } while (network_reused && !interrupted);
+        /* Either the server closed the connection we had kept, or it did not get
+           the whole request, and ignored it: try once more. */
+        if (!network_reused && cut && again) again = FALSE;
+        else if (!network_reused) break;
+    } while (!interrupted);
     show_note(NULL);
     return -1;
 }

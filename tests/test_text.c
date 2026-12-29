@@ -257,6 +257,11 @@ int main(void)
     }
     check("find", find_bytes("aab\0aab", 7, "aab", 3, 1) == 4 ? "ok" : "", "ok");
     check("find at end only", find_bytes("aab", 3, "aabc", 4, 0) == -1 ? "ok" : "", "ok");
+    {
+        long at = -1;
+        check("closest", closest_match("ab; ab  c;", 10, "ab c;", 5, &at) == 3 && at == 4 ? "ok" : "", "ok");
+        check("closest none", closest_match("abc", 3, "x", 1, &at) == 0 ? "ok" : "", "ok");
+    }
     check("find nothing", find_bytes("aab", 3, "", 0, 0) == -1 ? "ok" : "", "ok");
     check("answer limit", config_answer_limit(16384) == 4096 && config_answer_limit(8192) == 2048
           && config_answer_limit(131072) == 4096 ? "ok" : "", "ok");

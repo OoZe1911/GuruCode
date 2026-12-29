@@ -60,6 +60,18 @@ long find_bytes(const char *in, long in_len, const char *what, long len, long st
     return -1;
 }
 
+long closest_match(const char *in, long in_len, const char *what, long len, long *at)
+{
+    long start, n, best = 0;
+
+    for (start = 0; start < in_len; start++) {
+        if (in[start] != *what) continue;
+        for (n = 0; n < len && start + n < in_len && in[start + n] == what[n]; n++) ;
+        if (n > best) { best = n; *at = start; }
+    }
+    return best;
+}
+
 long strip_sequences(char *p, long len)
 {
     long from = 0, to = 0;

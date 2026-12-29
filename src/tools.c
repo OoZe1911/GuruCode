@@ -134,12 +134,18 @@ static BOOL dos_error(struct buffer *r, LONG code)
     return TRUE;
 }
 
-static BOOL tool_error(struct buffer *r, const char *message)
+/* `shown` is for the user, `message` for the model. */
+static BOOL tool_error_as(struct buffer *r, const char *shown, const char *message)
 {
     print(": ");
-    print(message);
+    print(shown);
     print("\n");
     return buffer_add_text(r, "Error: ") && buffer_add_text(r, message);
+}
+
+static BOOL tool_error(struct buffer *r, const char *message)
+{
+    return tool_error_as(r, message, message);
 }
 
 /* Tells the user and the model that all went well. */
@@ -504,6 +510,40 @@ static BOOL show_result(const struct piece *p, struct buffer *r)
     return TRUE;
 }
 
+/* The line of `p` around position `i`, for the user and for the model. */
+static BOOL show_line_at(const char *name, const char *p, LONG n, LONG i, struct buffer *r)
+{
+    LONG from = i, to = i, k;
+
+    while (from && p[from - 1] != '\n') from--;
+    while (to < n && p[to] != '\n') to++;
+    if (to - from > 200) to = from + 200;
+    show_lines(name, RESULT_STYLE, p + from, to - from, 1);
+    if (!buffer_add_text(r, name)) return FALSE;
+    for (k = from; k < to; k++) if (!add_latin1(r, p[k])) return FALSE;
+    return buffer_add(r, '\n');
+}
+
+/* The model gave a text that is not in the file. Shows where they differ, if the
+   beginning is there. */
+static BOOL misquoted(const char *data, LONG size, const char *old, LONG len, struct buffer *r)
+{
+    LONG skip = 0, same;
+    long at = 0;
+
+    if (!tool_error_as(r, "not changed, the model misquoted the file",
+                       "old_text was not found. It must match the file exactly, spaces included.")) return FALSE;
+    while (skip < len && (old[skip] == ' ' || old[skip] == '\n')) skip++;
+    same = closest_match(data, size, old + skip, len - skip, &at);
+    if (skip + same == len) same = 0;       /* only the spaces before it differ */
+    else if (same < 8) return buffer_add(r, '\n') && show_line_at("  model: ", old, len, skip, r)
+        && buffer_add_text(r, "This line is not in the file. Read the file again");
+    return buffer_add_text(r, " The first difference is here:\n")
+        && show_line_at("  file:  ", data, size, at + same, r)
+        && show_line_at("  model: ", old, len, skip + same, r)
+        && buffer_add_text(r, "Copy the line of the file, or use a shorter old_text");
+}
+
 static BOOL edit_file(const char *path, char *old, char *new, struct buffer *r)
 {
     struct piece pieces[3];
@@ -516,15 +556,17 @@ static BOOL edit_file(const char *path, char *old, char *new, struct buffer *r)
     old_len = strlen(to_latin1(old));
     new_len = strlen(to_latin1(new));
     if (!old_len) return tool_error(r, "old_text is empty");
-    if (!strcmp(old, new)) return tool_error(r, "old_text and new_text are the same");
+    if (!strcmp(old, new)) return tool_error_as(r, "not changed, the model gave the same text twice",
+                                               "old_text and new_text are the same");
     if (!(size = fib.fib_Size)) return tool_error(r, "the file is empty, use write");
     if (!(data = load_file(path, size, &code))) return dos_error(r, code);
 
     at = find_bytes(data, size, old, old_len, 0);
     if (at < 0)
-        ok = tool_error(r, "old_text was not found. It must match the file exactly, spaces included. Read the file again");
+        ok = misquoted(data, size, old, old_len, r);
     else if (find_bytes(data, size, old, old_len, at + 1) >= 0)
-        ok = tool_error(r, "old_text was found several times. Include more of the text around it");
+        ok = tool_error_as(r, "not changed, this text is there several times in the file",
+                           "old_text was found several times. Include more of the text around it");
     else {
         print("\n");
         if (!confirm(old, old_len, new, new_len)) ok = refused(r);

@@ -262,6 +262,11 @@ Claude, dont le cache des consignes (fait).
   Claude Code ; textes destinés au modèle en anglais aussi, avec la consigne de
   répondre dans la langue de l'utilisateur. Code entièrement en anglais (noms et
   commentaires) ; `CLAUDE.md` et messages git en français.
+- Envoi coupé (29/12/2026) : « The server broke off while sending », vu une fois au lancement d'un
+  programme qui ouvre un écran et calcule. Pas reproduit ensuite (quatre lancements, 100 Ko
+  envoyés) : cause inconnue. Le délai de lecture de llama.cpp (une heure) n'est pas en cause ; un
+  calcul en cours fait passer cet envoi de 0,3 à 6 s, voire 11 s avec trois. GuruCode réessaie une
+  fois (`request`), puis affiche le code d'erreur du système. Vérifié avec des coupures provoquées.
 - Pour essayer sans clavier : `GuruCode <questions.txt`, et `CONTEXT n` pour
   provoquer l'oubli avec un petit contexte.
 
@@ -290,6 +295,10 @@ Claude, dont le cache des consignes (fait).
   mais n'a pas été essayé.
 - `edit` cherche les octets exacts et recopie le reste tel quel (vérifié avec
   des codes de commande, des fins de ligne Windows et des octets 0x80 à 0xFF).
+- `edit` refusé (29/12/2026) : l'écran dit « not changed, the model misquoted the file » et montre la
+  ligne du fichier et celle du modèle au premier endroit où elles diffèrent (`misquoted`,
+  `closest_match`) ; le modèle reçoit la même précision. Muse échouait deux fois de suite sans que
+  l'on puisse savoir pourquoi. Essayé avec un faux service local ; pas encore vu avec un vrai modèle.
 - Un refus arrête le travail et rend la main : sinon gemma essaie aussitôt un
   autre moyen. « Always » vaut pour la session (`/confirm on` pour revenir).
 - Ce qui a été tapé avant une demande de confirmation est ignoré, sans message
@@ -709,6 +718,10 @@ tampons en lisant un fichier de 13 Ko en trois fois (contexte de 6 000).
   Demander l'accord avant de déposer quoi que ce soit sur `USB-Fab`.
 - Pas encore essayé : disque plein, touche Ctrl-C elle-même (seulement
   `Break`).
+- Mandelbrot corrigé par Muse (29/12/2026, `HDWine/GuruCode/essai-ecran4`, 23 min) : barre de titre
+  visible grâce à la fiche `screen.c`, 50 itérations au départ, un seul dégradé. Il a annoncé
+  « compilé » sans avoir lancé `vc`. Reste : dégradé trop sombre, surtout après un zoom ; zoom lent
+  (230 itérations dès le premier) ; bas de l'image caché, car 256 lignes sont toujours calculées.
 - `HDWine/GuruCode/essai-ecran3` : le Mandelbrot terminé par Muse. Les autres essais de Claude
   ont été retirés le 29/12/2026.
 

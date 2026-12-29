@@ -122,13 +122,34 @@ void network_end(void)
 
 /* --- Sending --- */
 
+/* With the error number of the system, to find the cause. */
+static BOOL send_failed(void)
+{
+    static char message[64];
+    char *p;
+    LONG n = secure ? 0 : Errno();
+
+    strcpy(message, "The server broke off while sending");
+    p = message + strlen(message);
+    if (n > 0 && n < 1000) {
+        strcpy(p, " (network error ");
+        p += strlen(p);
+        if (n >= 100) *p++ = '0' + n / 100;
+        if (n >= 10) *p++ = '0' + n / 10 % 10;
+        *p++ = '0' + n % 10;
+        *p++ = ')';
+    }
+    strcpy(p, ".");
+    return fail(message);
+}
+
 static void flush_output(void)
 {
     LONG i = 0, n;
 
     while (i < output_len && !network_error) {
         n = secure ? tls_send(output + i, output_len - i) : send(sock, output + i, output_len - i, 0);
-        if (n <= 0) fail("The server broke off while sending.");
+        if (n <= 0) send_failed();
         else i += n;
     }
     output_len = 0;
