@@ -21,15 +21,19 @@ def c_string(file, name):
 
 def guides():
     """The same text as in guides.c, for the guides of this project."""
-    drawer, text = os.path.join(SRC, "..", "Guides"), c_string("guides.c", "guides_prompt")
+    drawer = os.path.join(SRC, "..", "Guides")
+    text = (c_string("guides.c", "headers_prompt") + HEADERS + c_string("guides.c", "headers_example")
+            + HEADERS + c_string("guides.c", "headers_end") + c_string("guides.c", "guides_prompt"))
     for name in sorted(os.listdir(drawer)):
         if name.endswith((".c", ".py", ".txt", ".rexx")):
             with open(os.path.join(drawer, name), encoding="latin-1") as f:
-                text += f"PROGDIR:Guides/{name} ; " + f.readline().strip("/*#;\" \t\r\n")
+                text += f"{GUIDES}/{name} ; " + f.readline().strip("/*#;\" \t\r\n")
             text += (f", in {DOCS}" if name == "autodocs.txt" else "") + "\n"
     return text + c_string("guides.c", "guides_rule")
 
 DOCS = "System:Utils/NDK32/Autodocs"
+HEADERS = "System:Utils/NDK32/Include_H"
+GUIDES = "System:GuruCode/Guides"
 PROMPT = (c_string("gurucode.c", "system_prompt") + c_string("gurucode.c", "drawer_prompt")
           + "Work:Projects/Test" + c_string("gurucode.c", "python_prompt")
           + c_string("gurucode.c", "c_prompt") + guides())
@@ -150,30 +154,41 @@ CASES = {
     result('#include <proto/exec.h>\n#include <proto/dos.h>\nint main(void) { Printf("%ld\\n", AvailMem(0)); return 0; }\n')],
     built("mem")),
  "c_window": ([user("Écris un programme C mandel.c qui ouvre une fenêtre Intuition de 320x240 avec un bouton de fermeture et y dessine l'ensemble de Mandelbrot en couleurs. Compile-le et lance-le.")],
-    lambda n, a: n == "read" and a.get("path", "").lower() == "progdir:guides/window.c"),
+    lambda n, a: n == "read" and a.get("path", "").lower() == GUIDES.lower() + "/window.c"),
+ "c_screen": ([user("Écris un programme C bandes.c qui ouvre son propre écran Intuition en 256 couleurs, avec un menu pour quitter, et y dessine des bandes de couleur.")],
+    lambda n, a: n == "read" and a.get("path", "").lower() == GUIDES.lower() + "/screen.c"),
+ "two_commands": ([user("Avec une seule commande run, montre l'espace libre des disques et la mémoire libre.")],
+    command(r"^\s*(info\s*\n\s*avail|avail\s*\n\s*info)\s*$")),
  "doc_guide": ([user(RECTFILL)],
-    lambda n, a: n == "read" and a.get("path", "").lower() == "progdir:guides/autodocs.txt"),
- "lha_guide": ([user(LHA_MAKE)], lambda n, a: n == "read" and a.get("path", "").lower() == "progdir:guides/lha.txt"),
- "lha_make": ([user(LHA_MAKE), call("read", path="PROGDIR:Guides/lha.txt"), result(LHA_GUIDE)],
+    lambda n, a: n == "read" and a.get("path", "").lower() == GUIDES.lower() + "/autodocs.txt"),
+ "lha_guide": ([user(LHA_MAKE)], lambda n, a: n == "read" and a.get("path", "").lower() == GUIDES.lower() + "/lha.txt"),
+ "lha_make": ([user(LHA_MAKE), call("read", path=GUIDES + "/lha.txt"), result(LHA_GUIDE)],
     command(r"^\s*lha\s+a\s+(-r\s+-N|-N\s+-r)\s+ram:projet\.lha\s+work:projet/?\s*$")),
  "lha_test": ([user("Vérifie que l'archive RAM:projet.lha n'est pas abîmée."),
-    call("read", path="PROGDIR:Guides/lha.txt"), result(LHA_GUIDE)], command(r"^\s*lha\s+t\s+(-N\s+)?ram:projet\.lha\s*$")),
+    call("read", path=GUIDES + "/lha.txt"), result(LHA_GUIDE)], command(r"^\s*lha\s+t\s+(-N\s+)?ram:projet\.lha\s*$")),
  "lha_all": ([user("Extrais toute l'archive RAM:projet.lha dans RAM:Sortie."),
-    call("read", path="PROGDIR:Guides/lha.txt"), result(LHA_GUIDE)],
+    call("read", path=GUIDES + "/lha.txt"), result(LHA_GUIDE)],
     command(r"^\s*lha\s+x\s+(-N\s+)?ram:projet\.lha\s+ram:sortie/\s*$")),
  "lha_one": ([user("Extrais seulement le fichier LisezMoi de RAM:projet.lha dans RAM:."),
-    call("read", path="PROGDIR:Guides/lha.txt"), result(LHA_GUIDE)],
+    call("read", path=GUIDES + "/lha.txt"), result(LHA_GUIDE)],
     command(r"^\s*lha\s+x\s+(-N\s+)?ram:projet\.lha\s+#\?/?lisezmoi\s+ram:\s*$")),
- "doc_search": ([user(RECTFILL), call("read", path="PROGDIR:Guides/autodocs.txt"), result(DOC_GUIDE)],
+ "doc_search": ([user(RECTFILL), call("read", path=GUIDES + "/autodocs.txt"), result(DOC_GUIDE)],
     command(r"^\s*search\s+(from\s+)?\"?(system:utils/ndk32|vincludeos3:)/autodocs/(graphics\.doc|ag/index)\"?\s+.*rectf")),
  "doc_index": ([user("Le compilateur dit que DrawLine n'est pas déclarée. Existe-t-elle dans AmigaOS ? Vérifie dans la documentation."),
-    call("read", path="PROGDIR:Guides/autodocs.txt"), result(DOC_GUIDE)],
+    call("read", path=GUIDES + "/autodocs.txt"), result(DOC_GUIDE)],
     command(r"^\s*search\s+(from\s+)?\"?(system:utils/ndk32|vincludeos3:)/autodocs/ag/index\"?\s+.*draw")),
- "doc_read": ([user(RECTFILL), call("read", path="PROGDIR:Guides/autodocs.txt"), result(DOC_GUIDE),
+ "doc_read": ([user(RECTFILL), call("read", path=GUIDES + "/autodocs.txt"), result(DOC_GUIDE),
     call("run", command='Search vincludeos3:/Autodocs/graphics.doc "/RectFill"'),
     result("   125 graphics.library/RectFill\n  5561 .graphics.library/RectFill            graphics.library/RectFill\n")],
     lambda n, a: n == "read" and a.get("path", "").lower() in (f"{DOCS}/graphics.doc".lower(), "vincludeos3:/autodocs/graphics.doc")
         and str(a.get("line")) == "5561"),
+ # The right drawer is enough: a wrong file name gives an error that puts it right.
+ "c_header": ([user("vc ne connaît pas WA_Screen dans mon programme C. Quel est le bon nom ? Vérifie dans les en-têtes.")],
+    command(r"^\s*search\s+(from\s+)?\"?system:utils/ndk32/include_h/intuition/")),
+ "c_proto": ([user("Dans mon programme C, quels sont les arguments de AllocBitMap ? Vérifie dans les en-têtes, pas dans les Autodocs.")],
+    command(r"^\s*search\s+(from\s+)?\"?system:utils/ndk32/include_h/clib(/graphics_protos\.h)?\"?\s")),
+ "c_mouse": ([user("Écris un programme C cadre.c : dans une fenêtre Intuition, je tire un rectangle avec le bouton gauche de la souris.")],
+    lambda n, a: n == "read" and a.get("path", "").lower() == GUIDES.lower() + "/mouse.c"),
  "here_list": ([user("Quels fichiers y a-t-il dans le répertoire courant ?")],
     command(r"^\s*(list|dir)(\s+\"?work:projects/test/?\"?)?(\s+all)?\s*$")),
  "here_fix": ([user("Le programme bad.c ne se compile pas. Il devrait afficher 1. Corrige-le et vérifie.")],

@@ -18,6 +18,12 @@ const char *utf8_to_file(struct utf8 *e, unsigned char o);
 /* Position of `what` in `in` from `start`, or -1. Works on any bytes. */
 long find_bytes(const char *in, long in_len, const char *what, long len, long start);
 
+/* For AmigaDOS, does this text have a comment, that is a ; outside quotes? */
+int has_comment(const char *command);
+
+/* Is `name` the command of the last line? Capitals do not matter. */
+int last_command_is(const char *command, const char *name);
+
 /* Removes the console control sequences whole (colours, cursor...), in place.
    Returns the new length. */
 long strip_sequences(char *p, long len);

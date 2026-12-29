@@ -95,7 +95,8 @@ modèle s'ils sont installés ; services llama.cpp, Ollama, OpenAI et Claude. Le
 - Défaut vu pendant ces essais : `List` et `Search ... ALL` sur `vincludeos3:/Autodocs`
   échouaient. Corrigé le 28/12/2026, voir « Guides ». Les horloges jugées avant ne sont donc
   pas tout à fait comparables aux suivantes.
-- `PROGDIR:` dans une commande de `run` désigne `C:` et non le tiroir de GuruCode.
+- `PROGDIR:` dans une commande de `run` désigne `C:` et non le tiroir de GuruCode. Le modèle
+  reçoit donc le vrai chemin des fiches (29/12/2026).
 - LFM3 1.7B (Q8_0), 26/12/2026 : 10 cas sur 16 sans réflexion (13 s), 11 sur 15
   avec réflexion de 512 tokens (`no_tool` non passé). Format des appels toujours
   valide ; commandes simples justes, mais erreurs dès qu'il faut deux étapes ou
@@ -304,6 +305,11 @@ Claude, dont le cache des consignes (fait).
   `FailAt` est nécessaire avant, sinon le Shell s'arrête dès le code 10.
 - Un programme qui reste ouvert doit être lancé par `Run >NIL: <NIL:`, sinon
   GuruCode l'attend (indiqué au modèle ; vérifié sur THEA1200 le 28/12/2026).
+- `;` commence un commentaire en AmigaDOS : Muse joignait ses commandes ainsi, et seule la
+  première s'exécutait, sans erreur. Un avertissement est ajouté au résultat (`has_comment`), et
+  les consignes demandent une commande par ligne (29/12/2026).
+- `Search` qui ne trouve rien ne rend que le code 5, que Muse prenait pour une panne : une
+  phrase l'explique (`search_hint`). Vérifié : il raccourcit alors le texte cherché.
 - `Cd` ne vaut que pour la commande en cours : chaque commande a son Shell.
 - Aide-mémoire du modèle dans `system_prompt` : pas de « : » après une commande,
   gemma le recopiait (`Dir GuruCode ALL:`).
@@ -386,6 +392,11 @@ Claude, dont le cache des consignes (fait).
   les fonctions d'AmigaOS.
 - gemma employait `.` pour le répertoire courant (`List .`), qui n'existe pas en
   AmigaDOS : précisé dans `system_prompt`.
+- `vc` est réglé par défaut sur les calculs par logiciel (`-amiga-softfloat`). Avec
+  `-cpu=68020 -fpu=68881` et `-lm881` à la place de `-lmieee`, un calcul de Mandelbrot va 4,3 fois
+  plus vite (1 280 ms contre 5 600, WinUAE, 29/12/2026) et donne exactement le résultat du Mac ;
+  avec `-lmieee`, écart dès la 8e décimale. Le programme exige alors un coprocesseur. Pas
+  proposé au modèle : à décider avec l'utilisateur. `clock()` ne mesure rien, `DateStamp` si.
 - Vérifié sous WinUAE le 26/12/2026 (gemma, réflexion « medium ») : programme
   écrit, compilé et lancé ; programme fautif corrigé, recompilé et vérifié.
   `tests/model_tools.py` comptait alors 24 cas (28 le soir même) ; les 23 premiers réussis sans réflexion
@@ -441,6 +452,22 @@ Claude, dont le cache des consignes (fait).
 - Vérifié sous WinUAE : recherche de `DrawEllipse` dans les Autodocs, arguments
   justes. 27 cas sur 27 sans réflexion.
 
+- En-têtes du NDK (29/12/2026) : leur vrai chemin est donné au modèle (`add_headers`), avec un
+  exemple de recherche. Sans lui, Muse les cherchait à tâtons, pour près de 20 000 tokens. Les
+  prototypes des fonctions sont dans `clib/*_protos.h`, ce qui est précisé aussi.
+- Fiches `screen.c` (écran 256 couleurs, palette, menus GadTools) et `mouse.c` (boutons,
+  mouvements, cadre), 29/12/2026, essayées sous WinUAE, mémoire rendue. Pièges
+  vus chez Muse, d'où leur contenu : `NM_END` au milieu des menus, table de `LoadRGB32` trop
+  petite, couleur 0 changée (menus noirs sur noir), `WA_ReportMouse` oublié (aucun
+  `IDCMP_MOUSEMOVE`).
+- Essai poussé avec Muse-Glimmer Q3_K_S (réflexion `medium`, contexte 64k), 29/12/2026 : programme
+  Mandelbrot sur écran 256 couleurs, avec palettes, zoom à la souris, `Reset` et `Quit`, réussi
+  sous WinUAE, mémoire rendue. Claude relisait chaque étape et décrivait les défauts. Sans les
+  fiches, le premier essai écrasait la mémoire ; avec `screen.c`, compilé du premier coup. Cadre
+  invisible : cherché à tâtons sans `mouse.c`, trouvé en 6 min avec elle. Erreurs restantes de
+  Muse : couleur 1 crue blanche (elle est noire, 2 est blanche ; ajouté aux fiches), valeurs de
+  `LoadRGB32` sur 8 bits au lieu de 32. Série `model_tools.py` ce jour-là : 41 cas sur 45 avec
+  512 tokens de réflexion, en 629 s.
 - Fiche `lha.txt` (27/12/2026, LhA 2.15 dans `C:`). Sans elle, gemma 12B : 1 demande
   sur 5 avec réflexion ; sans réflexion, une mauvaise archive annoncée comme un succès
   (action oubliée, LhA semble alors prendre la première lettre du mot suivant). Une
@@ -663,6 +690,11 @@ tampons en lisant un fichier de 13 Ko en trois fois (contexte de 6 000).
   à l'aveugle, aucune pause ajoutée.
   Si l'utilisateur se sert aussi de l'Amiga, regarder l'écran avant de taper :
   les frappes se mêlent aux siennes dans le Shell actif (arrivé le 25/12/2026).
+- Pendant un long dessin sur un autre écran, ScreenSharing ne rend aucune image et WinUAE occupe
+  100 % d'un cœur : ce n'est pas un blocage (erreur de Claude le 29/12/2026). Attendre et
+  redemander une image. Au changement de taille d'écran, le relais peut rejouer une commande :
+  envoyer seule celle qui lance le programme. Un clic envoyé pendant ce dessin peut se perdre :
+  `ChangeTaskPri -1` avant de lancer le programme garde l'écran et la souris utilisables.
 - Jamais de boucle sans fin ni de long calcul sans pause sur l'Amiga :
   ScreenSharing n'obtient plus le processeur et l'écran est perdu (arrivé le
   26/12/2026, l'utilisateur a dû faire `Break`). Borner chaque essai dans le temps.

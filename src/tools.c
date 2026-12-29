@@ -584,8 +584,17 @@ static BPTR wait_output(const char *name, BPTR out, BOOL *stopped)
     return f;
 }
 
-/* Reads the output from `f` into `r`, up to the limit, and shows it. */
-static BOOL read_output(BPTR f, struct buffer *r)
+/* The models often join commands with ; as in Unix: only the first one runs. */
+static const char comment_hint[] =
+    "\n[Warning: everything after ; was ignored. In AmigaDOS it starts a comment. "
+    "Put each command on its own line.]";
+/* Search only returns 5, which the models do not understand. */
+static const char search_hint[] =
+    "\n[Search did not find this text. Try a shorter text or another file, or a whole "
+    "drawer with ALL.]";
+
+/* Reads the output of `command` from `f` into `r`, up to the limit, and shows it. */
+static BOOL read_output(BPTR f, const char *command, struct buffer *r)
 {
     char tail[65], *data, *mark = NULL, *p;
     LONG size, n, i, code = -1;
@@ -622,7 +631,9 @@ static BOOL read_output(BPTR f, struct buffer *r)
     }
     return ok && buffer_add_text(r, "[Return code ")
         && (code < 0 ? buffer_add_text(r, "unknown") : add_number(r, code))
-        && buffer_add_text(r, "]");
+        && buffer_add_text(r, "]")
+        && (code != 5 || !last_command_is(command, "search") || buffer_add_text(r, search_hint))
+        && (!has_comment(command) || buffer_add_text(r, comment_hint));
 }
 
 /* Shell line that adds the drawer of GuruCode to the command path, or empty. */
@@ -698,7 +709,7 @@ static BOOL run_command(char *command, struct buffer *r)
 
     f = wait_output(name, out, &stopped);
     if (f) {
-        ok = read_output(f, r);
+        ok = read_output(f, command, r);
         Close(f);
         DeleteFile((STRPTR)name);
         if (ok && stopped) ok = buffer_add_text(r, "\n[Interrupted by the user]");

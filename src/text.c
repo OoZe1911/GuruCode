@@ -124,3 +124,28 @@ void latin1_to_utf8(const char *p, char *s)
     }
     *s = 0;
 }
+
+int has_comment(const char *command)
+{
+    int quoted = 0;
+
+    for (; *command; command++) {
+        if (*command == '\n') quoted = 0;
+        else if (quoted && *command == '*' && command[1] && command[1] != '\n') command++;
+        else if (*command == '"') quoted = !quoted;
+        else if (*command == ';' && !quoted) return 1;
+    }
+    return 0;
+}
+
+int last_command_is(const char *command, const char *name)
+{
+    const char *p, *line = command;
+
+    for (p = command; *p; p++)
+        if (*p == '\n' && p[1 + strspn(p + 1, " \t\r\n")]) line = p + 1;
+    line += strspn(line, " \t\r\n");
+    for (; *name; line++, name++)
+        if ((*line >= 'A' && *line <= 'Z' ? *line + 32 : *line) != *name) return 0;
+    return !*line || strchr(" \t\r\n", *line) != NULL;
+}

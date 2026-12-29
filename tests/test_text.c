@@ -125,6 +125,18 @@ int main(void)
         }
         check("longueur", worst ? "trop long" : "", "");
     }
+#define YES(x) ((x) ? "oui" : "non")
+    check("commentaire", YES(has_comment("List ; Info")), "oui");
+    check("commentaire, ligne 2", YES(has_comment("List\nInfo;Avail")), "oui");
+    check("sans commentaire", YES(has_comment("List\nInfo")), "non");
+    check("; entre guillemets", YES(has_comment("Search a.c \"x;\" ALL")), "non");
+    check("guillemet protege", YES(has_comment("Echo \"a*\";b\"")), "non");
+    check("guillemet non ferme", YES(has_comment("Echo \"a\nList ; Info")), "oui");
+    check("search", YES(last_command_is("Search a.c \"x\"", "search")), "oui");
+    check("search, derniere ligne", YES(last_command_is("List\n  SEARCH a x\n \n", "search")), "oui");
+    check("search, premiere ligne", YES(last_command_is("Search a x\nList", "search")), "non");
+    check("autre commande", YES(last_command_is("SearchAll x", "search")), "non");
+    check("commande vide", YES(last_command_is("", "search")), "non");
     latin1_to_utf8("\xE9t\xE9", u);
     check("vers utf8", u, "été");
     fill(5);

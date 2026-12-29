@@ -15,6 +15,20 @@ int guide_count;
 BOOL has_autodocs;
 char autodocs[256];
 
+/* Their real path: in a command of the run tool, PROGDIR: is the drawer of this
+   command (C: for List), not ours. */
+static char drawer[256];
+
+/* The headers of the NDK. Without their path, the model searches the whole disk. */
+#define ONE_HEADER "vincludeos3:intuition/screens.h"
+static const char headers_prompt[] =
+    "\nThe C headers of AmigaOS (structures, tags, constants) are in ";
+static const char headers_example[] =
+    ". To look up a name, search the header of its subject, for example:\nSearch ";
+static const char headers_end[] = "/intuition/screens.h \"SA_\"\n"
+    "For the arguments of a function, search the file of its library in clib instead: "
+    "clib/graphics_protos.h, clib/intuition_protos.h... Never search all the headers: it is slow.";
+
 static const char guides_prompt[] = "\nGuides, with their subject after the semicolon:\n";
 
 /* At the end, or the model forgets it. */
@@ -43,7 +57,7 @@ static BOOL add_subject(const char *path, BOOL with_drawer)
 {
     static const char marks[] = "/*#;\" \t\r\n";
     char line[120], utf8[2 * sizeof line], *p = line;
-    char drawer[2 * sizeof autodocs];
+    char docs[2 * sizeof autodocs];
     BPTR f = Open((STRPTR)path, MODE_OLDFILE);
     size_t n;
 
@@ -56,8 +70,8 @@ static BOOL add_subject(const char *path, BOOL with_drawer)
     latin1_to_utf8(p, utf8);
     if (!buffer_add_text(&guides, utf8)) return FALSE;
     if (!with_drawer) return TRUE;
-    latin1_to_utf8(autodocs, drawer);
-    return buffer_add_text(&guides, ", in ") && buffer_add_text(&guides, drawer);
+    latin1_to_utf8(autodocs, docs);
+    return buffer_add_text(&guides, ", in ") && buffer_add_text(&guides, docs);
 }
 
 static BOOL list_guides(BOOL has_c, BOOL has_python)
@@ -67,14 +81,16 @@ static BOOL list_guides(BOOL has_c, BOOL has_python)
     BOOL ok = TRUE;
 
     if (!lock) return TRUE;
+    if (!NameFromLock(lock, (STRPTR)drawer, sizeof drawer)) strcpy(drawer, DRAWER);
     if (Examine(lock, &fib) && fib.fib_DirEntryType > 0)
         while (ok && guides.n < MAX_TEXT && ExNext(lock, &fib)) {
             const char *name = (const char *)fib.fib_FileName;
-            char path[sizeof DRAWER + sizeof fib.fib_FileName + 1];
+            char path[sizeof drawer + sizeof fib.fib_FileName + 1];
             char utf8[2 * sizeof path];
 
             if (fib.fib_DirEntryType > 0 || !usable(name, has_c, has_python)) continue;
-            strcpy(path, DRAWER "/");
+            strcpy(path, drawer);
+            strcat(path, "/");
             strcat(path, name);
             latin1_to_utf8(path, utf8);
             ok = (guide_count++ || buffer_add_text(&guides, guides_prompt))
@@ -99,6 +115,25 @@ static BOOL find_autodocs(void)
     return TRUE;
 }
 
+/* From the lock of one header: the assign also has a drawer of vbcc, without them. */
+static BOOL add_headers(void)
+{
+    char path[256], utf8[2 * sizeof path];
+    BPTR lock = Lock((STRPTR)ONE_HEADER, ACCESS_READ);
+    BOOL known;
+
+    if (!lock) return TRUE;
+    known = NameFromLock(lock, (STRPTR)path, sizeof path) != 0;
+    UnLock(lock);
+    if (!known) return TRUE;
+    *PathPart((STRPTR)path) = 0;            /* less screens.h, then intuition */
+    *PathPart((STRPTR)path) = 0;
+    latin1_to_utf8(path, utf8);
+    return buffer_add_text(&guides, headers_prompt) && buffer_add_text(&guides, utf8)
+        && buffer_add_text(&guides, headers_example) && buffer_add_text(&guides, utf8)
+        && buffer_add_text(&guides, headers_end);
+}
+
 BOOL find_guides(BOOL has_c, BOOL has_python)
 {
     /* No "Please insert volume" window if an assign does not exist. */
@@ -108,7 +143,7 @@ BOOL find_guides(BOOL has_c, BOOL has_python)
 
     me->pr_WindowPtr = (APTR)-1;
     has_autodocs = has_c && find_autodocs();
-    ok = buffer_add_text(&guides, "") && list_guides(has_c, has_python);
+    ok = buffer_add_text(&guides, "") && (!has_c || add_headers()) && list_guides(has_c, has_python);
     me->pr_WindowPtr = window;
     return ok;
 }

@@ -50,7 +50,8 @@ static const char system_prompt[] =
     "(é, à, ü...). Be brief and use plain "
     "text, without Markdown or emoji. You have tools: use them to check rather "
     "than guess. After an error, try another way before giving up.\n"
-    "The run tool uses the AmigaDOS Shell, not Unix.\n"
+    "The run tool uses the AmigaDOS Shell, not Unix. Several commands: one per line, "
+    "never joined with ; or &&.\n"
     "Paths: Volume:drawer/file (SYS:, RAM:, S:). No leading /; a single / is the "
     "parent drawer. There is no . or .. here: for a file of the current drawer, give "
     "its name alone. Quote names with spaces.\n"
@@ -1078,6 +1079,21 @@ static BOOL auto_compact(void);
 #define TURNS_APART 4
 static int turns_since = TURNS_APART;
 
+/* What fits beside the thinking and the answer. */
+static ULONG full_mark(void)
+{
+    return context - config_think_budget(context) - config_answer_limit(context);
+}
+
+/* Tokens above which AUTOCOMPACT makes a summary: earlier than asked if the
+   thinking and the answer need the room. */
+static ULONG compact_mark(void)
+{
+    ULONG mark = context * config.auto_compact / 100, full = full_mark();
+
+    return mark > full ? full : mark;
+}
+
 /* The server processes again everything after a cut. So we forget rarely but in
    bulk, going down to half of what fits beside the thinking and the answer.
    With AUTOCOMPACT a summary comes first, and forgetting is the last resort.
@@ -1085,16 +1101,15 @@ static int turns_since = TURNS_APART;
 static BOOL make_room(void)
 {
     LONG thinking = config_think_budget(context), answers = config_answer_limit(context);
-    ULONG used = SENT_BYTES * density / 1000, full = context - thinking - answers;
+    ULONG used = SENT_BYTES * density / 1000, full = full_mark();
     ULONG most = context - thinking - answers / 4;      /* a summary is short */
-    ULONG mark = context * config.auto_compact / 100, target;
+    ULONG mark = compact_mark(), target;
     int n;
 
     if (compacting) full = most;
     else if (!mark) {
         if (full > (ULONG)context * 3 / 4) full = context * 3 / 4;
     } else {
-        if (mark > full) mark = full;
         /* Not when the instructions take most of the room: nothing to gain. */
         if (used > mark && used < most
             && (turns_since >= TURNS_APART || history_last()->role == USER)
@@ -1143,9 +1158,16 @@ static BOOL turn(void)
         print("\n");
     }
     if (prompt_tokens) density = prompt_tokens * 1000 / bytes + 1;
-    if (config.stats)
-        Printf("[%ld/50 s; %ld of %ld tokens sent, %ld processed; memory %ld, peak %ld]\n",
-               now() - start, prompt_tokens, context, processed_tokens, mem_used, mem_peak);
+    if (config.stats) {
+        Printf("[%ld/50 s; %ld of %ld tokens sent (%ld%%), %ld processed; ", now() - start,
+               prompt_tokens, context, prompt_tokens * 100 / context, processed_tokens);
+        if (config.auto_compact) {
+            LONG left = (LONG)compact_mark() - (LONG)prompt_tokens;
+
+            Printf("%ld%% left before compacting; ", left > 0 ? left * 100 / (LONG)context : 0);
+        }
+        Printf("memory %ld, peak %ld]\n", mem_used, mem_peak);
+    }
     return ok;
 }
 
