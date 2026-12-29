@@ -395,8 +395,10 @@ Claude, dont le cache des consignes (fait).
 - `vc` est réglé par défaut sur les calculs par logiciel (`-amiga-softfloat`). Avec
   `-cpu=68020 -fpu=68881` et `-lm881` à la place de `-lmieee`, un calcul de Mandelbrot va 4,3 fois
   plus vite (1 280 ms contre 5 600, WinUAE, 29/12/2026) et donne exactement le résultat du Mac ;
-  avec `-lmieee`, écart dès la 8e décimale. Le programme exige alors un coprocesseur. Pas
-  proposé au modèle : à décider avec l'utilisateur. `clock()` ne mesure rien, `DateStamp` si.
+  avec `-lmieee`, écart dès la 8e décimale. Le programme exige alors un coprocesseur.
+  Décision de l'utilisateur (29/12/2026) : ne jamais compiler ainsi de soi-même, même si la
+  machine a un coprocesseur, car l'exécutable peut être distribué ; seulement s'il le demande.
+  La fiche `fpu.c` donne alors la commande. `clock()` ne mesure rien, `DateStamp` si.
 - Vérifié sous WinUAE le 26/12/2026 (gemma, réflexion « medium ») : programme
   écrit, compilé et lancé ; programme fautif corrigé, recompilé et vérifié.
   `tests/model_tools.py` comptait alors 24 cas (28 le soir même) ; les 23 premiers réussis sans réflexion
@@ -468,6 +470,12 @@ Claude, dont le cache des consignes (fait).
   Muse : couleur 1 crue blanche (elle est noire, 2 est blanche ; ajouté aux fiches), valeurs de
   `LoadRGB32` sur 8 bits au lieu de 32. Série `model_tools.py` ce jour-là : 41 cas sur 45 avec
   512 tokens de réflexion, en 629 s.
+- Fiche `fpu.c` (29/12/2026) : en `.c` pour n'être proposée qu'avec vbcc. Compilée et lancée sous
+  WinUAE, résultat identique à celui du Mac. Muse l'ouvre aussi quand on demande seulement un
+  calcul rapide, mais compile alors normalement (`c_no_fpu_read`).
+- Coût des fiches, mesuré avec Muse le 29/12/2026 : environ 30 tokens par fiche dans les
+  consignes (chemin et première ligne), 45 pour `autodocs.txt` ; contenu lu au besoin, 230 à
+  1 320 tokens. Consignes entières : environ 1 020 tokens, outils 570.
 - Fiche `lha.txt` (27/12/2026, LhA 2.15 dans `C:`). Sans elle, gemma 12B : 1 demande
   sur 5 avec réflexion ; sans réflexion, une mauvaise archive annoncée comme un succès
   (action oubliée, LhA semble alors prendre la première lettre du mot suivant). Une

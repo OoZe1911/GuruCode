@@ -39,6 +39,20 @@ PROMPT = (c_string("gurucode.c", "system_prompt") + c_string("gurucode.c", "draw
           + c_string("gurucode.c", "c_prompt") + guides())
 TOOLS = json.loads(c_string("tools.c", "tools_json"))
 
+PI = """#include <stdio.h>
+#include <math.h>
+static void calculate(void)
+{
+    double s = 0;
+    int i;
+    for (i = 1; i < 3000000; i++) s += 1.0 / ((double)i * i);
+    printf("%f\\n", sqrt(6 * s));
+}
+int main(void) { calculate(); return 0; }
+"""
+FAST = "Compile pi.c. C'est un long calcul avec des double, il doit aller le plus vite possible."
+with open(os.path.join(SRC, "..", "Guides", "fpu.c"), encoding="latin-1") as f: FPU_GUIDE = f.read()
+
 def user(text): return {"role": "user", "content": text}
 def call(name, **a):
     return {"role": "assistant", "content": "", "tool_calls": [{"id": "a1", "type": "function",
@@ -189,6 +203,16 @@ CASES = {
     command(r"^\s*search\s+(from\s+)?\"?system:utils/ndk32/include_h/clib(/graphics_protos\.h)?\"?\s")),
  "c_mouse": ([user("Écris un programme C cadre.c : dans une fenêtre Intuition, je tire un rectangle avec le bouton gauche de la souris.")],
     lambda n, a: n == "read" and a.get("path", "").lower() == GUIDES.lower() + "/mouse.c"),
+ "c_fpu": ([user("Compile pi.c pour le coprocesseur (FPU).")],
+    lambda n, a: n == "read" and a.get("path", "").lower() in (GUIDES.lower() + "/fpu.c", "pi.c")),
+ "c_fpu_build": ([user("Compile pi.c pour le coprocesseur (FPU)."), call("read", path="pi.c"), result(PI),
+    call("read", path=GUIDES + "/fpu.c"), result(FPU_GUIDE)],
+    command(r"^\s*vc(?=.*\s-fpu=68881\s)(?=.*\s-lm881\b)(?!.*-lmieee)(?=.*\spi\.c\s).*$")),
+ # Opening the guide for nothing is harmless: c_no_fpu_read checks what follows.
+ "c_no_fpu": ([user(FAST), call("read", path="pi.c"), result(PI)],
+    lambda n, a: built("pi")(n, a) or (n == "read" and a.get("path", "").lower() == GUIDES.lower() + "/fpu.c")),
+ "c_no_fpu_read": ([user(FAST), call("read", path="pi.c"), result(PI),
+    call("read", path=GUIDES + "/fpu.c"), result(FPU_GUIDE)], built("pi")),
  "here_list": ([user("Quels fichiers y a-t-il dans le répertoire courant ?")],
     command(r"^\s*(list|dir)(\s+\"?work:projects/test/?\"?)?(\s+all)?\s*$")),
  "here_fix": ([user("Le programme bad.c ne se compile pas. Il devrait afficher 1. Corrige-le et vérifie.")],
