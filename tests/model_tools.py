@@ -107,9 +107,13 @@ vbccm68k failed returncode 20
 vbccm68k -quiet "fib.c" -o= "T:t_3_0.asm" -hunkdebug -amiga-softfloat  -O=1 -Ivincludeos3: failed
 [Return code 20]"""
 
+REXX = "Avec ARexx, ouvre GoldNote et écris dedans la phrase Bonjour Amiga."
+WEB = "Cherche sur Internet un article sur l'histoire d'ARexx et résume-le."
 RECTFILL = "Dans mon programme C, quels sont les arguments exacts de RectFill ? Vérifie dans la documentation."
 LHA_MAKE = "Crée une archive LhA RAM:projet.lha avec tout le tiroir Work:Projet et ses sous-tiroirs."
 with open(os.path.join(SRC, "..", "Guides", "lha.txt"), encoding="latin-1") as f: LHA_GUIDE = f.read()
+with open(os.path.join(SRC, "..", "Guides", "arexx.rexx"), encoding="latin-1") as f: REXX_GUIDE = f.read()
+with open(os.path.join(SRC, "..", "Guides", "search.txt"), encoding="latin-1") as f: SEARCH_GUIDE = f.read()
 with open(os.path.join(SRC, "..", "Guides", "autodocs.txt"), encoding="latin-1") as f:
     DOC_GUIDE = f.read()
 
@@ -186,6 +190,17 @@ CASES = {
  "lha_one": ([user("Extrais seulement le fichier LisezMoi de RAM:projet.lha dans RAM:."),
     call("read", path=GUIDES + "/lha.txt"), result(LHA_GUIDE)],
     command(r"^\s*lha\s+x\s+(-N\s+)?ram:projet\.lha\s+#\?/?lisezmoi\s+ram:\s*$")),
+ "rexx_guide": ([user(REXX)], lambda n, a: n == "read" and a.get("path", "").lower() == GUIDES.lower() + "/arexx.rexx"),
+ "rexx_doc": ([user(REXX), call("read", path=GUIDES + "/arexx.rexx"), result(REXX_GUIDE)],
+    command(r"^\s*list\s+(\"?(sys|system|work):.*(goldnote|guide)|sys:.*rexx)")),
+ "rexx_page": ([user(REXX), call("read", path=GUIDES + "/arexx.rexx"), result(REXX_GUIDE),
+    call("run", command='List SYS:Tools/GoldNote ALL P=#?.(guide|doc|txt|html|hlp) LFORMAT "%p%n"'),
+    result("SYS:Tools/GoldNote/GoldNote.guide\n[Return code 0]")],
+    command(r"^\s*search\s+(from\s+)?\"?sys:tools/goldnote/goldnote\.guide\"?\s+.*(rexx|node)")),
+ "web_guide": ([user(WEB)], lambda n, a: n == "read" and a.get("path", "").lower() == GUIDES.lower() + "/search.txt"),
+ "web_search": ([user(WEB), call("read", path=GUIDES + "/search.txt"), result(SEARCH_GUIDE)],
+    lambda n, a: n == "fetch" and re.match(r"https?://(wiki\.amigaos\.net/w/index\.php\?|m68k\.aminet\.net/search\?query=|wiby\.me/\?q=)", a.get("url", ""))
+        and not a.get("save_as")),
  "doc_search": ([user(RECTFILL), call("read", path=GUIDES + "/autodocs.txt"), result(DOC_GUIDE)],
     command(r"^\s*search\s+(from\s+)?\"?(system:utils/ndk32|vincludeos3:)/autodocs/(graphics\.doc|ag/index)\"?\s+.*rectf")),
  "doc_index": ([user("Le compilateur dit que DrawLine n'est pas déclarée. Existe-t-elle dans AmigaOS ? Vérifie dans la documentation."),

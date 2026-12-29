@@ -226,7 +226,9 @@ What the model reads is sent to the server you chose.
 ## Guides
 
 The `Guides` drawer holds short notes and examples that the model reads when it
-needs them, such as how to open a window or a screen in C, or how to use LhA. Add your own:
+needs them, such as how to open a window or a screen in C, how to use LhA, how to search the
+internet, or how to control another application through ARexx: the model looks for the
+documentation of the application on your disk, whatever the application. Add your own:
 the first line tells the subject. `.txt` and `.rexx` files are always offered,
 `.c` files if vbcc is there, `.py` files if MicroPython is there.
 

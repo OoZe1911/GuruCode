@@ -323,7 +323,8 @@ Claude, dont le cache des consignes (fait).
 - La commande part dans un Shell à part (`SystemTagList`, `SYS_Asynch`), entrée
   sur `NIL:`, sortie dans `T:GuruCode.out<n>`. Fin détectée quand ce fichier
   peut être ouvert. Un premier Ctrl-C est transmis à la commande, un second
-  cesse de l'attendre (ce second cas n'a pas été essayé).
+  cesse de l'attendre (vérifié par `Break` le 29/12/2026 : `RX` ignore le premier, le script
+  continue ; la commande `HI` arrête tous les scripts ARexx).
 - Le code de retour vient d'une ligne `Echo` ajoutée après la commande ;
   `FailAt` est nécessaire avant, sinon le Shell s'arrête dès le code 10.
 - Un programme qui reste ouvert doit être lancé par `Run >NIL: <NIL:`, sinon
@@ -510,6 +511,27 @@ Claude, dont le cache des consignes (fait).
 - Pièges de LhA : l'action juste après `lha` (`lha a -r -N`) ; `l` n'affiche pas les
   tiroirs, `v` si ; un seul fichier s'extrait par `#?Nom`, le nom seul n'extrait rien
   et LhA dit pourtant « Operation successful ».
+- Fiche `arexx.rexx` (29/12/2026, demandée par un utilisateur de GuruCode). Décision de
+  l'utilisateur : aucune liste de commandes d'applications, GuruCode trouve lui-même le guide de
+  chacune. La fiche donne donc une méthode (tiroir, guide, chapitre ARexx, sinon scripts fournis,
+  sinon Internet), et un exemple vérifié avec TextEdit, livré avec AmigaOS 3.2.
+- Essais avec Muse (Q3_K_S, réflexion `medium`) : TextEdit, échec sans la fiche (port et commandes
+  inventés, boucle sans fin), réussi en 3 min avec elle. CygnusEd, absent de la fiche : réussi en
+  22 min, puis en 8 min une fois la lecture des guides corrigée, sans lui dire où il est installé.
+- `read` à partir d'une ligne s'arrête aussi à `@endnode` : une page d'un guide AmigaGuide est lue
+  seule. Avant, chaque lecture ramenait tout le texte suivant du manuel, jusqu'à provoquer un résumé.
+- Pièges d'ARexx : un script sans commentaire en première ligne donne « Program not found », et Muse
+  cherchait alors `RX` partout ; `run` l'explique maintenant (`rexx_hint`, reconnu à « 5/1: »).
+  `RESULT` garde son ancienne valeur après une erreur. RexxMast n'apparaît pas dans `Status`.
+  `QUIT FORCE` de TextEdit rend 0 mais ne ferme pas un texte modifié ; `CLOSE FORCE` ferme le texte.
+- Fiche `search.txt` (29/12/2026) : wiki d'AmigaOS, Aminet et Wiby par `fetch`. Moteurs généraux
+  essayés avec l'identité de GuruCode, tous inutilisables : DuckDuckGo (bloque après une requête),
+  Brave et Mojeek (contrôle anti-robot), Google (JavaScript), Qwant (page sans résultats), Bing
+  (résultats sans rapport), Yahoo (pas de réponse). Un service de recherche avec clef a été proposé ;
+  l'utilisateur y réfléchit (29/12/2026).
+- Série `model_tools.py` avec Muse, 512 tokens de réflexion, 29/12/2026 : 48 cas sur 54 en 856 s ;
+  `rexx_page` et `c_header` repassés avec succès après une précision dans la fiche. Restent `copy`,
+  `lha_make`, `lha_one` et `c_no_fpu`, déjà manqués avant.
 - Décision de l'utilisateur (27/12/2026) : GuruCode doit offrir ses outils même sans
   MicroPython. Proposé : outil en C si AmigaOS n'a rien d'équivalent, sinon une fiche.
   `fetch` est fait (voir « Internet »).

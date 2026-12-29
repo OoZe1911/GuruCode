@@ -5,6 +5,7 @@
 #include <dos/dostags.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
+#include <proto/utility.h>
 #include "config.h"
 #include "history.h"
 #include "html.h"
@@ -198,6 +199,10 @@ static const char not_found_hint[] =
    a function can be read alone in a very long file. */
 #define PAGE_BREAK 12
 
+/* In an AmigaGuide file, each page ends with this line. Read from a given line,
+   such a file stops there too; read from the start, it does not. */
+static const char guide_page_end[] = "@endnode";
+
 static BOOL read_file(char *path, LONG first_line, struct buffer *r)
 {
     BPTR f;
@@ -229,7 +234,15 @@ static BOOL read_file(char *path, LONG first_line, struct buffer *r)
         }
         if (c == PAGE_BREAK && line > first_line && r->n == line_end) break;
         ok = add_latin1(r, c);
-        if (c == '\n') { line++; line_end = r->n; }
+        if (c == '\n') {
+            const char *start = r->t + line_end;
+            BOOL page_end = first_line > 1 && r->n - line_end >= sizeof guide_page_end
+                && !Strnicmp((STRPTR)start, (STRPTR)guide_page_end, sizeof guide_page_end - 1);
+
+            line++;
+            line_end = r->n;
+            if (page_end) break;
+        }
     }
     if (ok && c >= 0) c = FGetC(f);         /* is there anything left? */
     Close(f);
@@ -634,6 +647,11 @@ static const char comment_hint[] =
 static const char search_hint[] =
     "\n[Search did not find this text. Try a shorter text or another file, or a whole "
     "drawer with ALL.]";
+/* RX says "Command returned 5/1: Program not found" for a script that is there. */
+static const char rexx_error[] = " 5/1:";
+static const char rexx_hint[] =
+    "\n[RX was found, but not the script, or the script does not start with a comment: "
+    "its first line must be /* something */.]";
 
 /* Reads the output of `command` from `f` into `r`, up to the limit, and shows it. */
 static BOOL read_output(BPTR f, const char *command, struct buffer *r)
@@ -675,6 +693,8 @@ static BOOL read_output(BPTR f, const char *command, struct buffer *r)
         && (code < 0 ? buffer_add_text(r, "unknown") : add_number(r, code))
         && buffer_add_text(r, "]")
         && (code != 5 || !last_command_is(command, "search") || buffer_add_text(r, search_hint))
+        && (code != 5 || find_bytes(r->t, r->n, rexx_error, sizeof rexx_error - 1, 0) < 0
+            || buffer_add_text(r, rexx_hint))
         && (!has_comment(command) || buffer_add_text(r, comment_hint));
 }
 
