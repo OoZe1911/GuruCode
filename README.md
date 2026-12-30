@@ -234,17 +234,17 @@ the first line tells the subject. `.txt` and `.rexx` files are always offered,
 
 ## Building
 
-GuruCode is cross-compiled with the GCC 6.5 toolchain for `m68k-amigaos`
-(bebbo's), libnix, the NDK and the AmiSSL 6.2 SDK. The `Makefile` expects it in
-`/opt/amiga`.
+GuruCode is cross-compiled with GCC 16.2 for `m68k-amigaos`, libnix, the NDK
+and the AmiSSL 6.2 SDK. The `Makefile` expects it in `/opt/amiga16`. GCC 6.5
+(bebbo's) works too: `make CC=/path/to/m68k-amigaos-gcc`.
 
 ```
 make         builds build/GuruCode
 make test    checks, on the host, the parts that do not depend on the Amiga
 ```
 
-`-fno-peephole2` must stay in the `Makefile`: without it, this compiler can
-produce wrong code.
+`-fno-peephole2` must stay in the `Makefile`: without it, GCC 6.5 can
+produce wrong code (not checked with GCC 16).
 
 `tests/model_tools.py` measures how well a model uses the tools:
 

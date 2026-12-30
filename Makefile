@@ -1,6 +1,7 @@
 # make: Amiga program; make test: checks on the Mac
-CC     = /opt/amiga/bin/m68k-amigaos-gcc
-# -fno-peephole2 is required: without it, GCC 6.5.0b wrongly merges
+# GCC 6.5 works too: make CC=/opt/amiga/bin/m68k-amigaos-gcc
+CC     = /opt/amiga16/bin/m68k-amigaos-gcc
+# -fno-peephole2 is required by GCC 6.5.0b, not checked with 16: it wrongly merges
 # neighbouring clears (clr.w then clr.l) and leaves 2 bytes uncleared.
 CFLAGS = -noixemul -m68020 -O2 -fno-peephole2 -Wall -Wextra -Wno-pointer-sign \
          -fdata-sections -ffunction-sections

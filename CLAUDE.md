@@ -658,7 +658,8 @@ fichier arrête le programme avec le numéro de ligne.
 
 ## Compilation
 
-Chaîne déjà installée sur le Mac : `/opt/amiga/bin/m68k-amigaos-gcc`
+Depuis le 30/12/2026, à la demande de l'utilisateur, GuruCode est compilé avec GCC 16 (voir plus bas).
+Ancienne chaîne, toujours sur le Mac : `/opt/amiga/bin/m68k-amigaos-gcc`
 (GCC 6.5.0b de bebbo, construite en mars 2026), avec libnix, le NDK, les
 en-têtes AmiSSL et `bsdsocket`. Options éprouvées sur le portage MicroPython
 de l'utilisateur : `-noixemul -m68020 -O2 -fdata-sections -ffunction-sections`
@@ -671,8 +672,9 @@ peut fusionner deux mises à zéro voisines (`clr.w` puis `clr.l`) en un seul
 démarre alors avec une valeur au hasard. `-fno-peephole2` est donc obligatoire
 (dans le `Makefile`). Le portage MicroPython pourrait être touché aussi.
 
-GCC 16.2.1 installé par l'utilisateur dans `/opt/amiga16` (30/12/2026), l'ancien restant dans
-`/opt/amiga`, toujours utilisé par le `Makefile`. GuruCode compile sans avertissement avec les deux ;
+GCC 16.2.1 installé par l'utilisateur dans `/opt/amiga16` (30/12/2026) : c'est celui du `Makefile`, pour
+l'éprouver en même temps que GuruCode. Retour à l'ancien : `make CC=/opt/amiga/bin/m68k-amigaos-gcc`,
+après avoir vidé `build`. GuruCode compile sans avertissement avec les deux ;
 essayé sous WinUAE avec GCC 16 (outils, HTTPS, Échap, mémoire rendue), programme plus gros de 6,6 %.
 Pas essayés : THEA1200, services distants, nécessité de `-fno-peephole2`.
 
