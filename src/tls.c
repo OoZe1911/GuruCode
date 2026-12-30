@@ -1,6 +1,7 @@
 #include <string.h>
 #include <exec/types.h>
 #include <proto/exec.h>
+#include <utility/tagitem.h>          /* Tag, that the next one needs with GCC 16 */
 #include <proto/amisslmaster.h>
 #include <proto/amissl.h>
 #include <libraries/amisslmaster.h>

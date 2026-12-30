@@ -586,6 +586,10 @@ Claude, dont le cache des consignes (fait).
 - Pendant ce calcul, le processeur est pris et l'écran n'est plus transmis par VNC. Le
   relais peut alors rejouer toute sa commande : écrire les résultats dans un fichier
   et le lire depuis le Mac.
+- Fuite de 96 octets par lancement qui lit une page (HTTP puis HTTPS dans le même essai), mesurée
+  sous WinUAE le 30/12/2026, identique avec GCC 6.5 et GCC 16 ; aucune sans `fetch`. Piste de
+  l'utilisateur : AmiSSL, en cherchant les certificats, ne rendrait pas le verrou (`Lock`) pris sur
+  leur répertoire ; il a ouvert un ticket chez eux. Pas vérifié ici.
 - `sprintf` ajoute 7 Ko au programme : l'éviter.
 - Recherche sur le Web : pas encore d'outil. Aminet se consulte par
   `http://m68k.aminet.net/search?query=mot+mot`, sans chiffrement.
