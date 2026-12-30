@@ -5,7 +5,7 @@ relie un modèle de langage à quelques outils (lire, écrire, modifier un
 fichier, lancer une commande). Le nom vient de la Guru Meditation. Volonté de
 l'utilisateur : rester simple, à l'opposé d'Amicode, jugé trop complexe.
 
-Projet créé le 24/12/2026. État (version 0.9, 27/12/2026) : conversation suivie
+Projet créé le 24/12/2026. État (version 0.9, 29/12/2026) : conversation suivie
 avec oubli par blocs, boucle d'agent, réglages, et les cinq outils `read`,
 `write`, `edit`, `run` et `fetch`, avec confirmation ; MicroPython et vbcc signalés au
 modèle s'ils sont installés ; services llama.cpp, Ollama, OpenAI, OpenRouter et Claude. Le `CLAUDE.md` du dossier parent décrit la machine cible
@@ -518,6 +518,18 @@ Claude, dont le cache des consignes (fait).
 - Essais avec Muse (Q3_K_S, réflexion `medium`) : TextEdit, échec sans la fiche (port et commandes
   inventés, boucle sans fin), réussi en 3 min avec elle. CygnusEd, absent de la fiche : réussi en
   22 min, puis en 8 min une fois la lecture des guides corrigée, sans lui dire où il est installé.
+- Application sans guide, essayée avec ADPro le 30/12/2026 (charger une image, donner ses
+  dimensions) : réussi trois fois sur trois essais menés à terme, en 11, 12 puis 8 min, d'après les
+  scripts livrés avec lui (`LOADER`, `XSIZE`, `YSIZE`, réponse dans `ADPRO_RESULT` et non `RESULT`).
+  Un quatrième essai a été coupé par le relais de contrôle de Claude. La fiche dit maintenant que ces
+  scripts portent souvent le nom de l'application comme extension (`.adpro`).
+- `Search` sur tout le tiroir d'une application est trop lent (1 min pour ADPro, 11 min pour
+  Netsurf, à cause des programmes et du cache) : lister par extension, puis chercher dans le seul
+  tiroir des scripts, avec `QUIET` qui ne rend que les noms des fichiers trouvés (2 s).
+- Dans la fiche, `TheApplication` était tapé tel quel par Muse : remplacé par un vrai nom,
+  `TurboText`. Cas `rexx_*` : 4 sur 5 ; `rexx_examples` liste le tiroir une fois de trop. Pas
+  de nouvel essai réel depuis ces dernières reformulations.
+- ADPro enregistre ses réglages en se fermant : le lancer avec `NOSAVESETTINGS` pour un essai.
 - `read` à partir d'une ligne s'arrête aussi à `@endnode` : une page d'un guide AmigaGuide est lue
   seule. Avant, chaque lecture ramenait tout le texte suivant du manuel, jusqu'à provoquer un résumé.
 - Pièges d'ARexx : un script sans commentaire en première ligne donne « Program not found », et Muse
@@ -731,6 +743,9 @@ tampons en lisant un fichier de 13 Ko en trois fois (contexte de 6 000).
 
 ## Suite prévue (idées de l'utilisateur, 24/12/2026)
 
+- À reprendre (30/12/2026) : les trois défauts restants du Mandelbrot avec Muse (voir plus
+  bas), à relancer seulement avec l'accord de l'utilisateur ; les mêmes essais avec Gemma 4, quand il
+  aura relancé llama.cpp avec ce modèle ; la recherche avec clef, à laquelle il réfléchit.
 - Fiche ARexx pour MicroPython : attendre, l'utilisateur consulte d'abord sa
   documentation et dira s'il faut une consigne.
 - Premier essai sur THEA1200, fait par l'utilisateur le 28/12/2026 (capture d'écran) :

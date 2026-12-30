@@ -3,26 +3,34 @@
 /* Work in this order:
 
    1. Find the commands of the application. Never guess them: each application has
-      its own.
+      its own. The examples are for TurboText: put the name of yours instead.
       - Its drawer, if you do not know it (this takes a few seconds):
-          List SYS: DIRS ALL P=#?TheApplication#? LFORMAT "%p%n"
-      - Its documentation, often a .guide file. Once found, search it at once:
-          List Work:TheApplication ALL P=#?.(guide|doc|txt|html|hlp) LFORMAT "%p%n"
+          List SYS: DIRS ALL P=#?TurboText#? LFORMAT "%p%n"
+      - Its documentation, often a .guide file.
+        If there is one, your next command is a Search in it, as below:
+          List Work:TurboText ALL P=#?.(guide|doc|txt|html|hlp) LFORMAT "%p%n"
         For Workbench, TextEdit and MultiView:
           List SYS:Locale/Help ALL P=#?(arexx|rexx)#? LFORMAT "%p%n"
       - In a long file, find the line first, then read from that line. In a .guide
         file each page starts with @node, and each command often has its page.
         Search takes one text only:
-          Search TheApplication.guide "node arexx"
-          Search TheApplication.guide "node save"
-      - Only if there is no documentation: scripts that came with it show real commands:
-          List Work:TheApplication ALL P=(#?rexx#?|#?rx) LFORMAT "%p%n"
-      - Nothing at all? Look on the internet, or say that you did not find them.
+          Search TurboText.guide "node arexx"
+          Search TurboText.guide "node save"
+      - If there is none, read the scripts that came with the application. They are
+        ARexx too and show its port and its real commands. Their extension is
+        often the name of the application, as in Crop.TurboText:
+          List Work:TurboText ALL P=(#?rexx#?|#?rx|#?.TurboText) LFORMAT "%p%n"
+        Then find those that hold a word of what you want to do, and read one:
+          Search Work:TurboText/ItsScripts "size" QUIET
+        Never search the whole drawer of the application: it takes minutes.
+      - No such script either? Look on the internet, or say that you did not find them.
    2. List the ports of the running applications: rx "say show('P',,'0A'x)"
       A port name has its own capitals, and often a number: TEXTEDIT.1
       An application that was already open may hold work of the user: never write
       in it, close it or save over it without asking.
    3. Write a script to T: from the example below, and run it: rx T:temp.rexx
+      Some applications put their answer in a variable of their own instead of
+      result: the scripts that came with them show it.
       Its first line must be a comment, or you get "Program not found".
       RexxMast already runs: no need to check.
 

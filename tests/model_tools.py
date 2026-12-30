@@ -197,6 +197,15 @@ CASES = {
     call("run", command='List SYS:Tools/GoldNote ALL P=#?.(guide|doc|txt|html|hlp) LFORMAT "%p%n"'),
     result("SYS:Tools/GoldNote/GoldNote.guide\n[Return code 0]")],
     command(r"^\s*search\s+(from\s+)?\"?sys:tools/goldnote/goldnote\.guide\"?\s+.*(rexx|node)")),
+ "rexx_scripts": ([user(REXX), call("read", path=GUIDES + "/arexx.rexx"), result(REXX_GUIDE),
+    call("run", command='List SYS: DIRS ALL P=#?GoldNote#? LFORMAT "%p%n"'), result("SYS:Tools/GoldNote\n[Return code 0]"),
+    call("run", command='List SYS:Tools/GoldNote ALL P=#?.(guide|doc|txt|html|hlp) LFORMAT "%p%n"'), result("[No output]\n[Return code 0]")],
+    command(r"^\s*list\s+\"?sys:tools/goldnote\"?\s+all\b")),   # by extension or not
+ "rexx_examples": ([user(REXX), call("read", path=GUIDES + "/arexx.rexx"), result(REXX_GUIDE),
+    call("run", command='List SYS:Tools/GoldNote ALL P=#?.(guide|doc|txt|html|hlp) LFORMAT "%p%n"'), result("[No output]\n[Return code 0]"),
+    call("run", command='List SYS:Tools/GoldNote ALL P=(#?rexx#?|#?rx|#?.goldnote) LFORMAT "%p%n"'),
+    result("SYS:Tools/GoldNote/Macros/Sort.goldnote\nSYS:Tools/GoldNote/Macros/Date.goldnote\nSYS:Tools/GoldNote/Macros/Count.goldnote\n[Return code 0]")],
+    lambda n, a: "sys:tools/goldnote/macros" in (a.get("path", "") + a.get("command", "")).lower()),
  "web_guide": ([user(WEB)], lambda n, a: n == "read" and a.get("path", "").lower() == GUIDES.lower() + "/search.txt"),
  "web_search": ([user(WEB), call("read", path=GUIDES + "/search.txt"), result(SEARCH_GUIDE)],
     lambda n, a: n == "fetch" and re.match(r"https?://(wiki\.amigaos\.net/w/index\.php\?|m68k\.aminet\.net/search\?query=|wiby\.me/\?q=)", a.get("url", ""))
