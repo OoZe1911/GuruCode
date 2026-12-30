@@ -7,7 +7,7 @@
 #define AUTODOCS_DEFAULT "vincludeos3:/Autodocs"
 
 struct config config = {
-    LLAMACPP, "127.0.0.1", "/v1", 8081, "", 0, THINK_MEDIUM, 2048, 4096, "", 0, 1, 1, 1,
+    LLAMACPP, "127.0.0.1", "/v1", 8081, "", 0, THINK_MEDIUM, 0, 4096, "", 0, 1, 1, 1,
     AUTODOCS_DEFAULT, 0, 0, 0, ""
 };
 
@@ -139,7 +139,11 @@ const char *config_set(const char *name, const char *value)
     }
     if (same_word(name, "AUTOCOMPACT")) return set_auto_compact(value);
     if (same_word(name, "THINKING")) return set_thinking(value);
-    if (same_word(name, "THINKTOKENS")) return set_number(&config.think_tokens, value, 64);
+    if (same_word(name, "THINKTOKENS")) {
+        if (!same_word(value, "auto")) return set_number(&config.think_tokens, value, 64);
+        config.think_tokens = 0;
+        return NULL;
+    }
     if (same_word(name, "ANSWERTOKENS")) return set_number(&config.answer_tokens, value, 64);
     if (same_word(name, "KEYFILE")) return set_text(config.key_file, sizeof config.key_file, value);
     if (same_word(name, "AUTODOCS"))
@@ -190,7 +194,12 @@ long config_think_budget(long context)
     long n = config.think_tokens;
 
     if (config.thinking == THINK_OFF) return 0;
+    if (!n) {                               /* long enough to plan a change in a source */
+        n = context / 8;
+        if (n < 2048) n = 2048;
+        if (n > 8192) n = 8192;
+    }
     if (config.thinking == THINK_LOW) n /= 4;
     if (config.thinking == THINK_HIGH) n *= 4;
-    return n < context / 2 ? n : context / 2;
+    return n < context / 4 ? n : context / 4;
 }

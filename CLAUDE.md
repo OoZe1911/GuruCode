@@ -586,10 +586,11 @@ Claude, dont le cache des consignes (fait).
 - Pendant ce calcul, le processeur est pris et l'écran n'est plus transmis par VNC. Le
   relais peut alors rejouer toute sa commande : écrire les résultats dans un fichier
   et le lire depuis le Mac.
-- Fuite de 96 octets par lancement qui lit une page (HTTP puis HTTPS dans le même essai), mesurée
-  sous WinUAE le 30/12/2026, identique avec GCC 6.5 et GCC 16 ; aucune sans `fetch`. Piste de
-  l'utilisateur : AmiSSL, en cherchant les certificats, ne rendrait pas le verrou (`Lock`) pris sur
-  leur répertoire ; il a ouvert un ticket chez eux. Pas vérifié ici.
+- Fuite de 96 octets par connexion HTTPS, mesurée sous WinUAE le 30/12/2026, identique avec GCC 6.5
+  et GCC 16 : rien en HTTP, 192 octets pour deux sites dans le même lancement, rien non plus sans
+  `SSL_CTX_set_default_verify_paths` ni contrôle du certificat. Elle vient donc de la recherche des
+  certificats par AmiSSL. D'après l'utilisateur, qui a ouvert un ticket chez eux, le verrou (`Lock`)
+  pris sur leur répertoire n'est pas rendu. Rien à corriger dans GuruCode.
 - `sprintf` ajoute 7 Ko au programme : l'éviter.
 - Recherche sur le Web : pas encore d'outil. Aminet se consulte par
   `http://m68k.aminet.net/search?query=mot+mot`, sans chiffrement.
@@ -608,8 +609,18 @@ fichier arrête le programme avec le numéro de ligne.
 - Vérifié le 24/12/2026 : le `reasoning_effort` de la requête n'a aucun effet
   sur gemma 4. Les niveaux (`/thinking`, `/effort`) règlent donc une limite en
   tokens, `reasoning_budget_tokens` : `low` = un quart de `THINKTOKENS`,
-  `medium` = `THINKTOKENS` (2 048), `high` = quatre fois, au plus la moitié du
-  contexte.
+  `medium` = `THINKTOKENS`, `high` = quatre fois, au plus un quart du contexte.
+- `THINKTOKENS = AUTO` par défaut (30/12/2026, l'utilisateur : « une limite basse nous pénalise ») :
+  un huitième du contexte, de 2 048 à 8 192. Avec 2 048, Muse était coupé en plein raisonnement ;
+  laissé libre sur `mandel.c`, il réfléchit 2 257 à 4 643 tokens.
+- Modèle qui annonce une action et s'arrête (30/12/2026) : la phrase ajoutée quand la limite est
+  atteinte, « Final answer now », l'y poussait. Rejoué hors de l'Amiga avec Muse et une limite de
+  256 : 5 arrêts sur 15, contre 0 sur 15 avec « If work remains, I call the next tool now; otherwise
+  I answer ». Relance automatique abandonnée : elle relancerait un modèle qui a vraiment fini.
+  Vérifié sous WinUAE avec la limite de 2 048 : même demande que le matin, terminée et compilée en
+  16 min 30 sans relance. `model_tools.py` ce jour-là, 512 tokens de réflexion : 50 cas sur 56 en 869 s.
+- Constat de l'utilisateur (30/12/2026), après beaucoup d'essais : sous 32k de contexte, un modèle
+  n'est pas utilisable pour du code.
 - `reasoning_budget_message` est nécessaire : sans lui, gemma, arrêté net avec
   une limite très basse, continuait sa réflexion dans la réponse.
 - `SHOWTHINKING` et `/showthinking on|off` : texte de la réflexion affiché en
@@ -659,6 +670,11 @@ peut fusionner deux mises à zéro voisines (`clr.w` puis `clr.l`) en un seul
 `clr.l` et laisser 2 octets non effacés : une variable locale mise à zéro
 démarre alors avec une valeur au hasard. `-fno-peephole2` est donc obligatoire
 (dans le `Makefile`). Le portage MicroPython pourrait être touché aussi.
+
+GCC 16.2.1 installé par l'utilisateur dans `/opt/amiga16` (30/12/2026), l'ancien restant dans
+`/opt/amiga`, toujours utilisé par le `Makefile`. GuruCode compile sans avertissement avec les deux ;
+essayé sous WinUAE avec GCC 16 (outils, HTTPS, Échap, mémoire rendue), programme plus gros de 6,6 %.
+Pas essayés : THEA1200, services distants, nécessité de `-fno-peephole2`.
 
 `make` produit `build/GuruCode` ; `make test` lance les vérifications sur le Mac.
 
@@ -747,9 +763,9 @@ tampons en lisant un fichier de 13 Ko en trois fois (contexte de 6 000).
 
 ## Suite prévue (idées de l'utilisateur, 24/12/2026)
 
-- À reprendre (30/12/2026) : les trois défauts restants du Mandelbrot avec Muse (voir plus
-  bas), à relancer seulement avec l'accord de l'utilisateur ; les mêmes essais avec Gemma 4, quand il
-  aura relancé llama.cpp avec ce modèle ; la recherche avec clef, à laquelle il réfléchit.
+- À reprendre (30/12/2026) : les mêmes essais (horloge, Mandelbrot) avec Gemma 4, quand il
+  aura relancé llama.cpp avec ce modèle ; la recherche avec clef ; GCC 16 sur THEA1200. L'utilisateur réfléchit à la suite et dira
+  laquelle prendre : ne rien commencer avant.
 - Fiche ARexx pour MicroPython : attendre, l'utilisateur consulte d'abord sa
   documentation et dira s'il faut une consigne.
 - Premier essai sur THEA1200, fait par l'utilisateur le 28/12/2026 (capture d'écran) :
@@ -759,12 +775,18 @@ tampons en lisant un fichier de 13 Ko en trois fois (contexte de 6 000).
   Demander l'accord avant de déposer quoi que ce soit sur `USB-Fab`.
 - Pas encore essayé : disque plein, touche Ctrl-C elle-même (seulement
   `Break`).
-- Mandelbrot corrigé par Muse (29/12/2026, `HDWine/GuruCode/essai-ecran4`, 23 min) : barre de titre
-  visible grâce à la fiche `screen.c`, 50 itérations au départ, un seul dégradé. Il a annoncé
-  « compilé » sans avoir lancé `vc`. Reste : dégradé trop sombre, surtout après un zoom ; zoom lent
-  (230 itérations dès le premier) ; bas de l'image caché, car 256 lignes sont toujours calculées.
-- `HDWine/GuruCode/essai-ecran3` : le Mandelbrot terminé par Muse. Les autres essais de Claude
-  ont été retirés le 29/12/2026.
+- Mandelbrot terminé par Muse (30/12/2026, `HDWine/GuruCode/essai-ecran5`), vérifié sous WinUAE :
+  dégradé entier à chaque zoom, bas de l'image visible, palettes Rouge et Gris justes. Un zoom sur
+  une grande zone noire prend encore plusieurs minutes. Mémoire : 808 octets de moins après un seul
+  lancement, non concluant.
+  Première demande, qui décrivait seulement les défauts : 37 min et deux relances, car Muse annonçait
+  ses corrections puis s'arrêtait sans appeler d'outil ; fichier entier réécrit, avec une erreur
+  nouvelle (une couleur retirée d'un tableau). Seconde demande, avec la méthode à suivre et la consigne
+  de passer par `edit` : tout juste du premier coup en 12 min 30. Cause des arrêts trouvée
+  depuis : voir la phrase de fin de réflexion dans « Réglages ».
+- Gardés dans `HDWine/GuruCode` : `essai-ecran3` et `essai-ecran4` (versions précédentes du
+  Mandelbrot), `essai-ecran5` (version finale) et `GuruCode16` (compilé avec GCC 16). Les autres
+  essais de Claude ont été retirés.
 
 ## Tests
 

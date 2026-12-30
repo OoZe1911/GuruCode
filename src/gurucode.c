@@ -506,10 +506,11 @@ static void put_body(void)
         return;
     }
     /* A budget works with every model, unlike named effort levels. The message
-       keeps the model from going on thinking in its answer. */
+       keeps the model from going on thinking in its answer, and must invite it to
+       act: after "Final answer now", some announced their work and stopped there. */
     put(",\"reasoning_budget_tokens\":");
     put_number(budget);
-    put(budget ? ",\"reasoning_budget_message\":\"\\nI have thought enough. Final answer now.\""
+    put(budget ? ",\"reasoning_budget_message\":\"\\nI have thought enough. If work remains, I call the next tool now; otherwise I answer.\""
                  ",\"chat_template_kwargs\":{\"enable_thinking\":true}}"
                : ",\"chat_template_kwargs\":{\"enable_thinking\":false}}");
 }

@@ -121,7 +121,7 @@ Usual addresses:
 | Setting | Values | Default | Meaning |
 |---|---|---|---|
 | `THINKING` | `OFF`, `LOW`, `MEDIUM`, `HIGH` | `MEDIUM` | How much the model thinks before it answers. Some models do not accept `OFF` |
-| `THINKTOKENS` | tokens (64 at least) | `2048` | Longest thinking at `MEDIUM`; a quarter of it at `LOW`, four times as much at `HIGH`, never more than half of the context. An exact limit with llama.cpp only: `OPENAI`, `OPENROUTER` and `CLAUDE` just get more room for the whole answer, and Ollama follows the level alone |
+| `THINKTOKENS` | `AUTO` or tokens (64 at least) | `AUTO` (an eighth of the context, from 2048 to 8192) | Longest thinking at `MEDIUM`; a quarter of it at `LOW`, four times as much at `HIGH`, never more than a quarter of the context. An exact limit with llama.cpp only: `OPENAI`, `OPENROUTER` and `CLAUDE` just get more room for the whole answer, and Ollama follows the level alone |
 | `ANSWERTOKENS` | tokens (64 at least) | `4096` | Longest answer, never more than a quarter of the context. Raise it if long files are cut short |
 | `TEMPERATURE` | `AUTO`, or a number such as `0.7` | `AUTO` | `0` for steady answers, `1` for more variety. `AUTO` leaves it to the server. Keep `AUTO` with `CLAUDE`, which refuses any other value |
 

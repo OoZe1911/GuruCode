@@ -288,7 +288,7 @@ def main():
             for k in ("reasoning_budget_tokens", "chat_template_kwargs"): del body[k]
             body.update(model=o.ollama, reasoning_effort="medium" if o.thinking else "none")
         elif o.thinking:
-            body["reasoning_budget_message"] = "\nI have thought enough. Final answer now."
+            body["reasoning_budget_message"] = "\nI have thought enough. If work remains, I call the next tool now; otherwise I answer."
         t = time.time()
         try:
             r = urllib.request.Request(o.url + "/v1/chat/completions", json.dumps(body).encode(),

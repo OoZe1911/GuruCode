@@ -18,7 +18,8 @@ struct config {
     char model[64];                         /* empty: not sent; required by the others */
     long context;                           /* 0: ask the server */
     int thinking;
-    long think_tokens, answer_tokens;
+    long think_tokens;                      /* 0: depends on the context */
+    long answer_tokens;
     char temperature[8];                    /* empty: not sent */
     int stats;
     int confirm;                            /* ask before changing a file */
