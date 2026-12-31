@@ -107,7 +107,8 @@ static BOOL has_python, has_vbcc, has_tls;
 static const char help_text[] =
     "/new               start a new conversation\n"
     "/compact [advice]  replace the conversation with a summary, to free the context\n"
-    "/thinking [level]  show or set thinking: off, low, medium, high (or /effort)\n"
+    "/thinking [level]  show or set thinking: off, low, medium, high,\n"
+    "                   xhigh (or /effort)\n"
     "/model [name]      show or set the model name\n"
     "/model list [text] list the models of the server, or those with this text\n"
     "/showthinking [on|off]  show or hide what the model thinks\n"
@@ -209,8 +210,8 @@ static LONG now(void)                   /* in 1/50 s */
 
 /* --- Request --- */
 
-/* Told by Ollama: false,true or "low","medium","high"... or only false if the
-   model cannot think. Empty if it does not tell. */
+/* The levels of the model: "low","medium","high"... Ollama also tells false,true
+   or only false if the model cannot think. Empty if the server does not tell. */
 static char think_values[100];
 
 static BOOL has_think_value(const char *value)
@@ -453,6 +454,7 @@ static void put_body(void)
     const struct message *m;
 
     LONG budget = config_think_budget(context);
+    const char *effort;
 
     if (config.provider == OPENAI || config.provider == OPENROUTER) {
         put_responses_body();
@@ -504,6 +506,12 @@ static void put_body(void)
         }
         put("}");
         return;
+    }
+    /* This level replaces the one the server was started with. */
+    if ((effort = config_effort(think_values))) {
+        put(",\"reasoning_effort\":\"");
+        put(effort);
+        put("\"");
     }
     /* A budget works with every model, unlike named effort levels. The message
        keeps the model from going on thinking in its answer, and must invite it to
@@ -966,12 +974,24 @@ static LONG get(const char *path, const char *end)
     return 0;
 }
 
+/* Reads the levels of the model, up to the end of the list. */
+static void read_think_values(void)
+{
+    LONG c;
+    size_t len = 0;
+
+    while ((c = response_byte()) >= 0 && c != ']')
+        if (c != ' ' && len < sizeof think_values - 1) think_values[len++] = c;
+    think_values[len] = 0;
+}
+
 /* The size of the context, or 0 if the server does not tell. Sets model_name. */
 static LONG query_llamacpp(void)
 {
     LONG c, n = 0;
     size_t len = 0;
 
+    *think_values = 0;
     if (get("/props", "") == 200 && skip_to("\"n_ctx\":")) {
         n = read_number();
         if (skip_to("\"model_path\":") && skip_to("\"")) {
@@ -981,6 +1001,7 @@ static LONG query_llamacpp(void)
                 else if (len < sizeof model_name - 1) model_name[len++] = c;
             if (len > 5 && !strncmp(model_name + len - 5, ".gguf", 5)) len -= 5;
             model_name[len] = 0;
+            if (skip_to("\"reasoning_effort_levels\":[")) read_think_values();
         }
     }
     network_close();
@@ -1015,7 +1036,7 @@ static LONG post_model(const char *path)
    first question would do anyway. Same result, or -1 if it cannot be used. */
 static LONG query_ollama(void)
 {
-    LONG code, c, n = 0;
+    LONG code, n = 0;
 
     if (!*config.model) {
         print("Ollama needs the name of a model: set MODEL in the settings.\n");
@@ -1033,13 +1054,8 @@ static LONG query_ollama(void)
     if (code != 200) return n;
 
     *think_values = 0;
-    if (post_model("/api/show") == 200 && skip_to("\"thinking\":{\"values\":[")) {
-        size_t len = 0;
-
-        while ((c = response_byte()) >= 0 && c != ']')
-            if (c != ' ' && len < sizeof think_values - 1) think_values[len++] = c;
-        think_values[len] = 0;
-    }
+    if (post_model("/api/show") == 200 && skip_to("\"thinking\":{\"values\":["))
+        read_think_values();
     network_close();
 
     /* The list of loaded models. The name may be followed by ":latest". */
@@ -1427,7 +1443,13 @@ static void show_level(const char *title)
 
     Printf("%s%s", (LONG)title, (LONG)config_thinking_name());
     if (config.provider == OLLAMA) show_ollama_level();
-    else if (budget && config.provider == LLAMACPP) Printf(", up to %ld tokens", budget);
+    else if (budget && config.provider == LLAMACPP) {
+        const char *effort = config_effort(think_values);
+
+        if (effort && strcmp(effort, config_thinking_name()))
+            Printf(" (%s for this model)", (LONG)effort);
+        Printf(", up to %ld tokens", budget);
+    }
     print("\n");
 }
 

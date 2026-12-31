@@ -120,8 +120,8 @@ Usual addresses:
 
 | Setting | Values | Default | Meaning |
 |---|---|---|---|
-| `THINKING` | `OFF`, `LOW`, `MEDIUM`, `HIGH` | `MEDIUM` | How much the model thinks before it answers. Some models do not accept `OFF` |
-| `THINKTOKENS` | `AUTO` or tokens (64 at least) | `AUTO` (an eighth of the context, from 2048 to 8192) | Longest thinking at `MEDIUM`; a quarter of it at `LOW`, four times as much at `HIGH`, never more than a quarter of the context. An exact limit with llama.cpp only: `OPENAI`, `OPENROUTER` and `CLAUDE` just get more room for the whole answer, and Ollama follows the level alone |
+| `THINKING` | `OFF`, `LOW`, `MEDIUM`, `HIGH`, `XHIGH` | `MEDIUM` | How much the model thinks before it answers. Some models do not accept `OFF` or `XHIGH`. With llama.cpp, a model with its own levels gets the nearest one, whatever level the server was started with |
+| `THINKTOKENS` | `AUTO` or tokens (64 at least) | `AUTO` (an eighth of the context, from 2048 to 8192) | Longest thinking at `MEDIUM`; a quarter of it at `LOW`, four times as much at `HIGH` and `XHIGH`, never more than a quarter of the context. An exact limit with llama.cpp only: `OPENAI`, `OPENROUTER` and `CLAUDE` just get more room for the whole answer, and Ollama follows the level alone |
 | `ANSWERTOKENS` | tokens (64 at least) | `4096` | Longest answer, never more than a quarter of the context. Raise it if long files are cut short |
 | `TEMPERATURE` | `AUTO`, or a number such as `0.7` | `AUTO` | `0` for steady answers, `1` for more variety. `AUTO` leaves it to the server. Keep `AUTO` with `CLAUDE`, which refuses any other value |
 
@@ -195,7 +195,7 @@ settings file:
 |---|---|
 | `/new` | start a new conversation |
 | `/compact [advice]` | replace the conversation with a summary written by the model, to free the context. You can say what to keep: `/compact keep the file names` |
-| `/thinking [off\|low\|medium\|high]` | show or set thinking |
+| `/thinking [off\|low\|medium\|high\|xhigh]` | show or set thinking |
 | `/showthinking [on\|off]` | show or hide what the model thinks |
 | `/model [name]` | show or set the model |
 | `/model list [text]` | list the models of the server |

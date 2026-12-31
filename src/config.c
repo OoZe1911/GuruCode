@@ -12,7 +12,7 @@ struct config config = {
 };
 
 static const char *const providers[] = { "llamacpp", "ollama", "openai", "openrouter", "claude" };
-static const char *const levels[] = { "off", "low", "medium", "high" };
+static const char *const levels[] = { "off", "low", "medium", "high", "xhigh" };
 
 static char lower(char c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
 
@@ -88,12 +88,12 @@ static const char *set_thinking(const char *value)
 {
     int i;
 
-    for (i = THINK_OFF; i <= THINK_HIGH; i++)
+    for (i = THINK_OFF; i <= THINK_XHIGH; i++)
         if (same_word(value, levels[i])) {
             config.thinking = i;
             return NULL;
         }
-    return "expected off, low, medium or high";
+    return "expected off, low, medium, high or xhigh";
 }
 
 static const char *set_provider(const char *value)
@@ -184,6 +184,27 @@ const char *config_provider_name(void) { return providers[config.provider]; }
 
 const char *config_thinking_name(void) { return levels[config.thinking]; }
 
+const char *config_effort(const char *accepted)
+{
+    static const char *const scale[] = { "minimal", "low", "medium", "high", "xhigh", "max" };
+    int wanted = config.thinking, step, i;  /* same order: LOW is scale[1] */
+
+    if (!*accepted) return NULL;
+    if (config.thinking == THINK_OFF) return "none";
+    for (step = 0; step < 6; step++)
+        for (i = wanted + step; ; i = wanted - step) {      /* above, then below */
+            char quoted[12] = "\"";
+
+            if (i >= 0 && i < 6) {
+                strcat(quoted, scale[i]);
+                strcat(quoted, "\"");
+                if (strstr(accepted, quoted)) return scale[i];
+            }
+            if (i <= wanted) break;
+        }
+    return NULL;
+}
+
 long config_answer_limit(long context)
 {
     return config.answer_tokens < context / 4 ? config.answer_tokens : context / 4;
@@ -200,6 +221,6 @@ long config_think_budget(long context)
         if (n > 8192) n = 8192;
     }
     if (config.thinking == THINK_LOW) n /= 4;
-    if (config.thinking == THINK_HIGH) n *= 4;
+    if (config.thinking >= THINK_HIGH) n *= 4;
     return n < context / 4 ? n : context / 4;
 }

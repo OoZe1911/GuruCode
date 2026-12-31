@@ -227,6 +227,28 @@ int main(void)
         check("budget as set", config_think_budget(100000) == 3000 ? "ok" : "", "ok");
         check("budget back to auto", config_set("THINKTOKENS", "Auto"), NULL);
         check("budget auto again", config_think_budget(65536) == 8192 ? "ok" : "", "ok");
+        {
+            const char *qwen = "\"low\",\"high\",\"xhigh\"", *old = "\"low\",\"medium\",\"xhigh\"";
+
+            check("effort, none told", config_effort(""), NULL);
+            check("effort, unknown words", config_effort("false,true"), NULL);
+            check("effort, medium missing", config_effort(qwen), "high");
+            check("effort, exact", config_effort(old), "medium");
+            check("effort, only below", config_effort("\"minimal\""), "minimal");
+            config_set("THINKING", "high");
+            check("effort, high missing", config_effort(old), "xhigh");
+            check("effort, high is not xhigh", config_effort(qwen), "high");
+            check("effort, far below", config_effort("\"low\""), "low");
+            check("xhigh", config_set("THINKING", "XHigh"), NULL);
+            check("effort, xhigh", config_effort(qwen), "xhigh");
+            check("effort, xhigh missing", config_effort("\"low\",\"high\""), "high");
+            check("budget xhigh", config_think_budget(100000) == 25000 ? "ok" : "", "ok");
+            check("bad level", config_set("THINKING", "huge"), "expected off, low, medium, high or xhigh");
+            config_set("THINKING", "low");
+            check("effort, low", config_effort(qwen), "low");
+            config_set("THINKING", "off");
+            check("effort, off", config_effort(qwen), "none");
+        }
         config_set("THINKING", "low");
         check("provider", config_set("PROVIDER", "Ollama"), NULL);
         check("provider name", config_provider_name(), "ollama");

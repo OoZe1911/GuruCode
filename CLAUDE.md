@@ -610,6 +610,19 @@ fichier arrête le programme avec le numéro de ligne.
   sur gemma 4. Les niveaux (`/thinking`, `/effort`) règlent donc une limite en
   tokens, `reasoning_budget_tokens` : `low` = un quart de `THINKTOKENS`,
   `medium` = `THINKTOKENS`, `high` = quatre fois, au plus un quart du contexte.
+- Niveaux nommés avec llama.cpp (31/12/2026, demandé par l'utilisateur) : certains modèles en ont
+  (Qwen4, Qwen3.8, Muse), pas gemma 4. Le serveur les annonce dans `/props`
+  (`reasoning_effort_levels`) ; le plus proche du réglage est envoyé avec chaque demande
+  (`config_effort`, au-dessus d'abord) et remplace celui du lancement du serveur. `none` coupe la
+  réflexion, là où `enable_thinking: false` seul donne une erreur 500 si le serveur a un niveau.
+  Essayé sous WinUAE avec Qwen4 lancé en `low` : `medium` envoyé en `high`, `off` et `low` justes,
+  mémoire rendue. Changer de niveau change les consignes : tout est relu.
+- Conséquence pour Muse, non essayée : son modèle de conversation prend `xhigh` sans niveau demandé
+  (valeurs 8, 32, 256, 512), donc ses essais jusqu'au 30/12/2026 étaient sans doute en `xhigh`.
+  `THINKING = MEDIUM` lui enverra maintenant `medium`, bien plus faible.
+- `XHIGH` ajouté le même jour (accord de l'utilisateur), même limite en tokens que `HIGH`, surtout pour
+  garder à Muse ses conditions d'avant. D'après la documentation de Claude, accepté à partir de la
+  génération 4.7 ; non essayé avec les services distants, qui le reçoivent tel quel.
 - `THINKTOKENS = AUTO` par défaut (30/12/2026, l'utilisateur : « une limite basse nous pénalise ») :
   un huitième du contexte, de 2 048 à 8 192. Avec 2 048, Muse était coupé en plein raisonnement ;
   laissé libre sur `mandel.c`, il réfléchit 2 257 à 4 643 tokens.
@@ -786,6 +799,32 @@ tampons en lisant un fichier de 13 Ko en trois fois (contexte de 6 000).
   nouvelle (une couleur retirée d'un tableau). Seconde demande, avec la méthode à suivre et la consigne
   de passer par `edit` : tout juste du premier coup en 12 min 30. Cause des arrêts trouvée
   depuis : voir la phrase de fin de réflexion dans « Réglages ».
+- Même test avec gemma 4 12B (llama.cpp, contexte 64k, réflexion `medium` et `AUTO`), 30/12/2026, en
+  partant d'un tiroir vide : échec dès la première étape (écran, menus, palettes), en 28 min, un seul
+  essai. Fiche `screen.c` lue, mais ligne `proto/gadtools.h` non recopiée ; trois compilations ratées,
+  fichier réécrit entier à chaque fois, structures d'Intuition redéfinies à la main, puis 14 min de
+  texte répété jusqu'à la limite de réponse. Avec la ligne ajoutée, il reste une erreur : le menu
+  « Mandelbrot » n'a pas de nom. Zoom non essayé.
+  Second essai, réflexion coupée (`HDWine/GuruCode/essai-gemma2`) : fiche lue d'abord, étape 1 réussie
+  en 2 min, compilée du premier coup ; menus, palettes, `Quit` et mémoire rendue vérifiés sous WinUAE.
+  Défauts : image très sombre, « Bleu » donne du bleu-vert. Étape 2 (zoom, `Reset`) ratée en 10 min :
+  fiche `mouse.c` non ouverte, fonctions inventées (`GetMouse`), raisonnement écrit en commentaires dans
+  le programme, jamais compilé, puis limite de réponse atteinte.
+- Même test avec Qwen, 31/12/2026, un seul essai chacun, étape 1 non réussie :
+  Qwen3.8 27B (Q3_K_S, contexte 32k, `medium`, environ 17 t/s) : arrêté après 50 min sans aucune
+  compilation ; Autodocs bien lues, mais résumé du contexte à 28 min puis relectures ; formule fausse
+  et tampon trop petit. Qwen4 35B-A3B (Q3_K_S, 64k, serveur en `low`, écriture 16 à 20 t/s, lecture
+  environ 17 t/s, experts de 12 couches en mémoire vive) : compilé en 10 min, mais `TRUE` oublié après
+  `WA_Borderless` (fenêtre sans messages, `WaitPort` sur un pointeur nul) et palette fausse ; 13 min de
+  correction n'ont pas trouvé la première cause et ont inversé l'image. Défauts vus en relisant,
+  programme non lancé. Pas essayé en `high`. Muse reste le meilleur des modèles locaux.
+- Cache de contexte en Q8 (`-ctk`/`-ctv q8_0`) à éviter sur ce Mac (31/12/2026) : le Vulkan de
+  llama.cpp y coupe `subgroup_shuffle` pour les cartes AMD, donc `flash-attn`, et refuse sans lui un
+  cache K compressé ; l'attention passe sur le processeur : 4 t/s (K et V) ou 7 (K seul), contre 17.
+  À 64k, le cache pèse 4,3 Go pour Qwen3.8, 1 Go pour Muse.
+- « Compute error » de llama.cpp à chaque demande (30/12/2026) : macOS coupe un calcul trop long
+  (« GPU Timeout »), la carte graphique est perdue jusqu'au redémarrage du serveur, alors que `/health`
+  répond toujours `ok`. À demander à l'utilisateur ; refaire alors l'essai interrompu.
 - Gardés dans `HDWine/GuruCode` : `essai-ecran3` et `essai-ecran4` (versions précédentes du
   Mandelbrot), `essai-ecran5` (version finale) et `GuruCode16` (compilé avec GCC 16). Les autres
   essais de Claude ont été retirés.

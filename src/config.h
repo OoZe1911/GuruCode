@@ -3,7 +3,7 @@
 #ifndef CONFIG_H
 #define CONFIG_H
 
-enum thinking { THINK_OFF, THINK_LOW, THINK_MEDIUM, THINK_HIGH };
+enum thinking { THINK_OFF, THINK_LOW, THINK_MEDIUM, THINK_HIGH, THINK_XHIGH };
 
 /* The first two speak Chat Completions, the older protocol of OpenAI, with their
    own additions. OPENAI uses Responses: its models only think there with tools.
@@ -42,6 +42,10 @@ const char *config_line(char *line);
 
 const char *config_thinking_name(void);
 const char *config_provider_name(void);
+
+/* The level to ask from a model that accepts these, such as "low","high": the
+   nearest one to THINKING, or "none" to turn it off. NULL if it has no levels. */
+const char *config_effort(const char *accepted);
 
 /* Thinking tokens allowed for this context size, 0 if thinking is off. */
 long config_think_budget(long context);
