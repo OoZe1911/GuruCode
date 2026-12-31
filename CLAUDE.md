@@ -817,12 +817,19 @@ tampons en lisant un fichier de 13 Ko en trois fois (contexte de 6 000).
   environ 17 t/s, experts de 12 couches en mémoire vive) : compilé en 10 min, mais `TRUE` oublié après
   `WA_Borderless` (fenêtre sans messages, `WaitPort` sur un pointeur nul) et palette fausse ; 13 min de
   correction n'ont pas trouvé la première cause et ont inversé l'image. Défauts vus en relisant,
-  programme non lancé. Pas essayé en `high`. Muse reste le meilleur des modèles locaux.
+  programme non lancé.
+- Qwen4 en `high`, même test, 31/12/2026 (`HDWine/GuruCode/essai-qwen4h`), un seul essai, vérifié sous
+  WinUAE. Étape 1 réussie du premier coup en 14 min ; intérieur gris au lieu de noir, palettes unies.
+  Étape 2 : 57 min sans résultat (12 min dans les en-têtes avant d'ouvrir `mouse.c`, puis un seul appel
+  `edit` de 28 672 tokens, jusqu'à la limite) ; terminée en 7 min après une relance qui nommait la cause
+  (fonctions utilisées avant leur déclaration). Zooms successifs, `Reset` et `Quit` justes. Restent :
+  cadre aux proportions libres et gris, zoom retourné et très lent si le cadre est tiré vers la gauche.
+  Pour ce modèle, mettre `THINKING = HIGH`. Muse reste le meilleur des modèles locaux.
 - Cache de contexte en Q8 (`-ctk`/`-ctv q8_0`) à éviter sur ce Mac (31/12/2026) : le Vulkan de
   llama.cpp y coupe `subgroup_shuffle` pour les cartes AMD, donc `flash-attn`, et refuse sans lui un
   cache K compressé ; l'attention passe sur le processeur : 4 t/s (K et V) ou 7 (K seul), contre 17.
   À 64k, le cache pèse 4,3 Go pour Qwen3.8, 1 Go pour Muse.
-- « Compute error » de llama.cpp à chaque demande (30/12/2026) : macOS coupe un calcul trop long
+- « Compute error » de llama.cpp à chaque demande (30/12/2026 ; revu le 31/12/2026 avec Qwen4) : macOS coupe un calcul trop long
   (« GPU Timeout »), la carte graphique est perdue jusqu'au redémarrage du serveur, alors que `/health`
   répond toujours `ok`. À demander à l'utilisateur ; refaire alors l'essai interrompu.
 - Gardés dans `HDWine/GuruCode` : `essai-ecran3` et `essai-ecran4` (versions précédentes du
