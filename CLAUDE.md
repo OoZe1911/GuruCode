@@ -617,9 +617,9 @@ fichier arrête le programme avec le numéro de ligne.
   réflexion, là où `enable_thinking: false` seul donne une erreur 500 si le serveur a un niveau.
   Essayé sous WinUAE avec Qwen4 lancé en `low` : `medium` envoyé en `high`, `off` et `low` justes,
   mémoire rendue. Changer de niveau change les consignes : tout est relu.
-- Conséquence pour Muse, non essayée : son modèle de conversation prend `xhigh` sans niveau demandé
+- Conséquence pour Muse : son modèle de conversation prend `xhigh` sans niveau demandé
   (valeurs 8, 32, 256, 512), donc ses essais jusqu'au 30/12/2026 étaient sans doute en `xhigh`.
-  `THINKING = MEDIUM` lui enverra maintenant `medium`, bien plus faible.
+  `THINKING = MEDIUM` lui envoie maintenant `medium`, bien plus faible (non essayé) : préférer `XHIGH`.
 - `XHIGH` ajouté le même jour (accord de l'utilisateur), même limite en tokens que `HIGH`, surtout pour
   garder à Muse ses conditions d'avant. D'après la documentation de Claude, accepté à partir de la
   génération 4.7 ; non essayé avec les services distants, qui le reçoivent tel quel.
@@ -759,6 +759,10 @@ Version 0.7 : exécutable 38 Ko, 20 Ko pris au plus en lisant la sortie de
 `List C:` ; mémoire libre identique avant et après.
 Version 0.3 : exécutable 22 Ko ; 24 Ko pris au plus pour l'historique et les
 tampons en lisant un fichier de 13 Ko en trois fois (contexte de 6 000).
+Version 0.9 (31/12/2026, `Avail FLUSH` lancé par GuruCode, faux serveur local, contexte 64k) :
+221 Ko pris en HTTP, 4,28 Mo après une première adresse HTTPS, dont 4,07 pour AmiSSL 6.2, gardé
+jusqu'à la sortie ; historique et tampons, 101 Ko au plus dans un long essai avec Qwen4. Non
+mesuré : pendant vbcc ou MicroPython, ni sur une machine à 8 Mo.
 
 ## Points d'attention
 
@@ -824,7 +828,14 @@ tampons en lisant un fichier de 13 Ko en trois fois (contexte de 6 000).
   `edit` de 28 672 tokens, jusqu'à la limite) ; terminée en 7 min après une relance qui nommait la cause
   (fonctions utilisées avant leur déclaration). Zooms successifs, `Reset` et `Quit` justes. Restent :
   cadre aux proportions libres et gris, zoom retourné et très lent si le cadre est tiré vers la gauche.
-  Pour ce modèle, mettre `THINKING = HIGH`. Muse reste le meilleur des modèles locaux.
+  Pour ce modèle, mettre `THINKING = HIGH`.
+- Muse-Glimmer Q3_K_S en `xhigh`, même test, 31/12/2026 (`HDWine/GuruCode/essai-muse-xhigh`, contexte
+  64k, llama.cpp b2443 lancé avec `--jinja`), un seul essai, vérifié sous WinUAE : les deux étapes
+  réussies sans aucune relance, compilées du premier coup, en 11 min 30 puis 38 min. Cadre blanc aux
+  bonnes proportions dans tous les sens, simple clic ignoré, menus actifs pendant le dessin.
+  Mémoire : 8 octets d'écart à l'étape 1 ; 1 048 à l'étape 2, GuruCode compris, non concluant. Limites vues en relisant : 235 itérations au plus, image un peu écrasée à chaque zoom (cadre
+  en 320x256, dessin en 320x237). Réflexion très longue à l'étape 2 : 16 384 tokens d'un trait, soit la
+  limite. Le meilleur des modèles locaux, à utiliser avec `THINKING = XHIGH`.
 - Cache de contexte en Q8 (`-ctk`/`-ctv q8_0`) à éviter sur ce Mac (31/12/2026) : le Vulkan de
   llama.cpp y coupe `subgroup_shuffle` pour les cartes AMD, donc `flash-attn`, et refuse sans lui un
   cache K compressé ; l'attention passe sur le processeur : 4 t/s (K et V) ou 7 (K seul), contre 17.

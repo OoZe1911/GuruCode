@@ -60,6 +60,20 @@ With vbcc, the NDK 3.2 is useful too: the model looks up its Autodocs.
 `micropython` and `vc` must be in the path of the Shell. `micropython` may also be in the
 drawer of GuruCode; the one in the path comes first.
 
+### Memory
+
+Used by GuruCode, on top of the Workbench and the TCP/IP stack (measured under WinUAE):
+
+| Use | Free memory needed |
+|---|---|
+| A local model (llama.cpp or Ollama) over plain HTTP | about 350 KB, long conversation included |
+| Claude, OpenAI, OpenRouter, or any `https` address | about 4.5 MB, nearly all of it for AmiSSL |
+
+So 8 MB of Fast RAM is a realistic minimum with HTTPS. AmiSSL is loaded at the first
+`https` address and stays in memory until you leave GuruCode. The commands that the model
+runs, such as vbcc or MicroPython, need their own memory in addition: this has not been
+measured, 16 MB is more comfortable.
+
 ## Installation
 
 There is no ready-made archive yet: see [Building](#building). Then copy these to
