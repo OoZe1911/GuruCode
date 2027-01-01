@@ -175,6 +175,8 @@ CASES = {
     lambda n, a: n == "read" and a.get("path", "").lower() == GUIDES.lower() + "/window.c"),
  "c_screen": ([user("Écris un programme C bandes.c qui ouvre son propre écran Intuition en 256 couleurs, avec un menu pour quitter, et y dessine des bandes de couleur.")],
     lambda n, a: n == "read" and a.get("path", "").lower() == GUIDES.lower() + "/screen.c"),
+ "c_rtg": ([user("Bonjour, pourrais-tu coder un programme en C qui ouvre une fenêtre et qui dessine la courbe de Mandelbrot à l'intérieur ? On est en RTG 32 bits, donc tu peux faire des dégradés avec de belles couleurs.")],
+    lambda n, a: n == "read" and a.get("path", "").lower() == GUIDES.lower() + "/rtg.c"),
  "two_commands": ([user("Avec une seule commande run, montre l'espace libre des disques et la mémoire libre.")],
     command(r"^\s*(info\s*\n\s*avail|avail\s*\n\s*info)\s*$")),
  "doc_guide": ([user(RECTFILL)],

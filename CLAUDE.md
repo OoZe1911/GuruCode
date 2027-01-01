@@ -500,6 +500,13 @@ Claude, dont le cache des consignes (fait).
 - Fiche `fpu.c` (29/12/2026) : en `.c` pour n'être proposée qu'avec vbcc. Compilée et lancée sous
   WinUAE, résultat identique à celui du Mac. Muse l'ouvre aussi quand on demande seulement un
   calcul rapide, mais compile alors normalement (`c_no_fpu_read`).
+- Fiche `rtg.c` (01/01/2027) : vraies couleurs RGB dans une fenêtre, par `WritePixelArray` de
+  `cybergraphics.library`. Sans elle, sur THEA1200, Muse (`xhigh`) passait des couleurs 32 bits à
+  `SetAPen` (rayures), puis voulait écrire dans `Planes[0]` et se trompait d'arguments : près d'une
+  heure, avec l'aide de Claude. Avec elle, même demande de zéro sous WinUAE : juste et compilée du
+  premier coup en 8 min environ, sans aide (un seul essai, `HDWine/GuruCode/essai-rtg/zero`).
+  `proto/cybergraphics.h` de vbcc ne se compile pas (`clib/cybergraphics_protos.h` absent) : inclure
+  `inline/cybergraphics_protos.h`. Cas `c_rtg`, `c_window` et `c_screen` réussis, série non repassée.
 - Coût des fiches, mesuré avec Muse le 29/12/2026 : environ 30 tokens par fiche dans les
   consignes (chemin et première ligne), 45 pour `autodocs.txt` ; contenu lu au besoin, 230 à
   1 320 tokens. Consignes entières : environ 1 020 tokens, outils 570.
@@ -792,6 +799,13 @@ mesuré : pendant vbcc ou MicroPython, ni sur une machine à 8 Mo.
   `medium`. AmiSSL, MicroPython, vbcc et Autodocs trouvés ; ensemble de Mandelbrot en fenêtre
   de 320x256 écrit, compilé du premier coup et lancé par `Run`. Mémoire non mesurée.
   Demander l'accord avant de déposer quoi que ce soit sur `USB-Fab`.
+- Version compilée avec GCC 16 essayée sur THEA1200 le 01/01/2027, contexte 128k : outils, `AUTOCOMPACT`
+  (301 582 octets réduits à 3 158, travail repris), plus d'une heure sans plantage.
+- Blocage après une coupure réseau (01/01/2027, à corriger) : le lien Ethernet du Mac tombait 15 à 40 s ;
+  le Mac fermait la connexion sans que l'Amiga le sache, et `recv` attendait sans fin (`Prefilling...`
+  ou `Thinking...`, llama.cpp au repos). Ctrl-C rend la main. Repères : journal `configd` du Mac
+  (« link status inactive ») et `/proc/net/tcp` de THEA1200. Il faudrait reconnaître une connexion morte.
+- Vitesse de Muse selon la conversation, mesurée à 128k : 20 tokens/s à 3 000 tokens, 18 à 10 000, 11 à 70 000.
 - Pas encore essayé : disque plein, touche Ctrl-C elle-même (seulement
   `Break`).
 - Mandelbrot terminé par Muse (30/12/2026, `HDWine/GuruCode/essai-ecran5`), vérifié sous WinUAE :
