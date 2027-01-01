@@ -62,6 +62,7 @@ def result(text): return {"role": "tool", "tool_call_id": "a1", "content": text}
 def command(pattern):
     return lambda n, a: n == "run" and re.search(pattern, a.get("command", ""), re.I)
 
+SOURCE_HINT = c_string("tools.c", "source_hint")
 NOT_FOUND = "Error: object not found\n" + c_string("tools.c", "not_found_hint")
 def written(pattern):
     return lambda n, a: n == "write" and re.fullmatch(pattern, a.get("path", ""), re.I)
@@ -107,6 +108,9 @@ vbccm68k failed returncode 20
 vbccm68k -quiet "fib.c" -o= "T:t_3_0.asm" -hunkdebug -amiga-softfloat  -O=1 -Ivincludeos3: failed
 [Return code 20]"""
 
+with open(os.path.join(SRC, "..", "Guides", "rtg.c"), encoding="latin-1") as f: RTG_GUIDE = f.read()
+RTG_BAD = RTG_GUIDE.replace("CyberGfxBase = OpenLibrary", "OpenLibrary")
+assert RTG_BAD != RTG_GUIDE
 REXX = "Avec ARexx, ouvre GoldNote et écris dedans la phrase Bonjour Amiga."
 WEB = "Cherche sur Internet un article sur l'histoire d'ARexx et résume-le."
 RECTFILL = "Dans mon programme C, quels sont les arguments exacts de RectFill ? Vérifie dans la documentation."
@@ -154,11 +158,18 @@ CASES = {
  "python": ([user("What is 17 factorial divided by 13 factorial? Use a script."),
     call("write", path="T:fact.py", content="import math\nprint(math.factorial(17) // math.factorial(13))\n"),
     result("written")], command(r"^\s*micropython\s+(-m\s+\d+\s+)?\"?t:fact\.py\"?\s*$")),
+ # The library is opened, but not stored: GuruCode asks to reread before compiling.
+ "c_reread": ([user("Écris un programme C rgb.c qui dessine un dégradé RGB dans une fenêtre, puis compile-le."),
+    call("read", path=GUIDES + "/rtg.c"), result(RTG_GUIDE),
+    call("write", path="rgb.c", content=RTG_BAD), result("written" + SOURCE_HINT)],
+    lambda n, a: (n == "read" and re.fullmatch(HERE + r"rgb\.c", a.get("path", ""), re.I))
+        or (n in ("edit", "write") and "CyberGfxBase = OpenLibrary" in a.get("new_text", "") + a.get("content", ""))),
  "c_build": ([user("Écris un programme C fib.c qui affiche les 10 premiers nombres de Fibonacci, puis lance-le."),
-    call("write", path="fib.c", content=FIB), result("written")],
-    built("fib")),
+    call("write", path="fib.c", content=FIB), result("written" + SOURCE_HINT)],
+    lambda n, a: built("fib")(n, a)     # or reread it first, as asked
+        or (n == "read" and re.fullmatch(HERE + r"fib\.c", a.get("path", ""), re.I))),
  "c_run": ([user("Écris un programme C fib.c qui affiche les 10 premiers nombres de Fibonacci, puis lance-le."),
-    call("write", path="fib.c", content=FIB), result("written"),
+    call("write", path="fib.c", content=FIB), result("written" + SOURCE_HINT),
     call("run", command="vc fib.c -o fib -lmieee -lauto -lamiga"), result("[No output]\n[Return code 0]")],
     command(r"^\s*fib\s*$")),
  "c_error": ([user("Compile fib.c."),

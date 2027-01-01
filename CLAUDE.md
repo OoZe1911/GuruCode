@@ -436,6 +436,21 @@ Claude, dont le cache des consignes (fait).
 - Pour un long calcul lancé par GuruCode : `ChangeTaskPri -1` dans le Shell avant,
   la commande en hérite et l'écran reste visible par VNC.
 
+- Relecture avant compilation (demandée par l'utilisateur, 01/01/2027, après deux programmes de Muse qui
+  auraient planté l'Amiga). Règle à la fin de `c_prompt` (erreurs à chercher, `XBase = OpenLibrary(...)`) ;
+  `write` et `edit` d'un `.c` la rappellent en une phrase (`source_hint`). Mesuré avec Muse `xhigh`, sur
+  des programmes fautifs qui viennent d'être écrits (bibliothèque non rangée, table trop petite, fenêtre
+  utilisée après sa fermeture) : 9 corrigés sur 9 ; sans rien, 1 sur 11 ; programme correct laissé
+  intact 3 fois sur 3. Coût : 50 s à 3 min par programme.
+- Limite : petite modification d'un programme ancien qui contient déjà l'erreur, 2 corrigés sur 4 seulement.
+  Toujours relire avant de lancer, et essayer sous WinUAE d'abord.
+- La règle doit rester dans les consignes : mise entière dans le résultat de l'outil, Muse l'a prise pour une
+  instruction pirate (il l'écrit dans sa réflexion) et ne l'a pas suivie sur ce cas (0 sur 6). Une liste
+  plus détaillée n'a pas fait mieux (2 sur 5) et le faisait fouiller les en-têtes.
+- Série `model_tools.py` avec ces consignes, Muse, 512 tokens de réflexion : 51 cas sur 58 en 995 s.
+  Nouveaux écarts : `c_amiga` (compile et lance d'un coup) et `c_header` (liste d'abord le tiroir).
+  Version de 97 000 octets, essayée sous WinUAE (mémoire rendue) et installée sur THEA1200.
+
 - vbcc avec AmiSSL 6.2 (essayé sous WinUAE le 27/12/2026, `src/tls.c` compris) : le
   `inline/amissl_protos.h` du kit a une ligne mal générée (16002) et demande 7 minutes
   de lecture avant l'erreur. Remplacer `proto/amissl.h` par un petit fichier qui ne
@@ -801,7 +816,9 @@ mesuré : pendant vbcc ou MicroPython, ni sur une machine à 8 Mo.
   Demander l'accord avant de déposer quoi que ce soit sur `USB-Fab`.
 - Version compilée avec GCC 16 essayée sur THEA1200 le 01/01/2027, contexte 128k : outils, `AUTOCOMPACT`
   (301 582 octets réduits à 3 158, travail repris), plus d'une heure sans plantage.
-- Blocage après une coupure réseau (01/01/2027, à corriger) : le lien Ethernet du Mac tombait 15 à 40 s ;
+- Mandelbrot adapté à la profondeur de l'écran, sur THEA1200 (01/01/2027) : réussi en 20 min environ en vraies
+  couleurs, après un refus de Claude (`CyberGfxBase` restait à NULL). À 8 bits ou moins : non essayé.
+- Blocage après une coupure réseau (01/01/2027, correction mise de côté par l'utilisateur, cas rare) : le lien Ethernet du Mac tombait 15 à 40 s ;
   le Mac fermait la connexion sans que l'Amiga le sache, et `recv` attendait sans fin (`Prefilling...`
   ou `Thinking...`, llama.cpp au repos). Ctrl-C rend la main. Repères : journal `configd` du Mac
   (« link status inactive ») et `/proc/net/tcp` de THEA1200. Il faudrait reconnaître une connexion morte.

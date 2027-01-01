@@ -101,7 +101,13 @@ static const char c_prompt[] =
     "Prefer stdio.h. Only when AmigaOS functions are needed (windows, system), include "
     "proto/exec.h, proto/dos.h, proto/intuition.h...: the libraries open by themselves. "
     "Never invent an AmigaOS function. "
-    "If vc reports errors, correct the source with the edit tool and compile again.";
+    "If vc reports errors, correct the source with the edit tool and compile again. "
+    "There is no memory protection: one mistake crashes the whole Amiga. So each time you "
+    "have written or changed a C source, reread all of it before compiling, and correct "
+    "these mistakes, old ones too: a result not stored or not checked (OpenLibrary alone "
+    "leaves the library base at NULL: write XBase = OpenLibrary(...)), an index past the "
+    "end of an array, something used after its release or never released, a write into the "
+    "planes of a BitMap.";
 static BOOL has_python, has_vbcc, has_tls;
 
 static const char help_text[] =

@@ -478,6 +478,18 @@ static BOOL confirm_rewrite(const char *old, LONG old_len, const char *new, LONG
     return confirm(old, old_len - start, new, new_len - start);
 }
 
+/* Recalls the rule of c_prompt when it matters. The rule itself must stay there: in
+   the result of a tool, a model rightly takes it for an order from a stranger. */
+static const char source_hint[] =
+    "\n[C source: reread it before compiling, as your instructions say.]";
+
+static BOOL add_source_hint(const char *path, struct buffer *r)
+{
+    ULONG n = strlen(path);
+
+    return n < 2 || !same_word(path + n - 2, ".c") || buffer_add_text(r, source_hint);
+}
+
 static BOOL write_file(const char *path, char *content, struct buffer *r)
 {
     struct piece piece;
@@ -503,7 +515,7 @@ static BOOL write_file(const char *path, char *content, struct buffer *r)
     }
     if (!agreed) return refused(r);
     if ((code = save(path, &piece, 1, exists))) return dos_error(r, code);
-    return done(r, "written");
+    return done(r, "written") && add_source_hint(path, r);
 }
 
 /* Gives the model the lines it changed, with two lines around them, so that it
@@ -591,7 +603,8 @@ static BOOL edit_file(const char *path, char *old, char *new, struct buffer *r)
             pieces[2].p = data + at + old_len;
             pieces[2].n = size - at - old_len;
             code = save(path, pieces, 3, TRUE);
-            ok = code ? dos_error(r, code) : done(r, "changed") && show_result(pieces, r);
+            ok = code ? dos_error(r, code) : done(r, "changed") && show_result(pieces, r)
+                && add_source_hint(path, r);
         }
     }
     mem_free(data, size);
