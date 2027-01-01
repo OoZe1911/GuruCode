@@ -823,6 +823,13 @@ mesuré : pendant vbcc ou MicroPython, ni sur une machine à 8 Mo.
   ou `Thinking...`, llama.cpp au repos). Ctrl-C rend la main. Repères : journal `configd` du Mac
   (« link status inactive ») et `/proc/net/tcp` de THEA1200. Il faudrait reconnaître une connexion morte.
 - Vitesse de Muse selon la conversation, mesurée à 128k : 20 tokens/s à 3 000 tokens, 18 à 10 000, 11 à 70 000.
+- Vision de Muse (01/01/2027, depuis le Mac seulement, `mmproj` INT4 dans `llama/models/vision`, lu par le
+  processeur ; option ajoutée à `run_llama.sh` à la demande de l'utilisateur). À 128k, 2 Go libres sur la carte ; par image, environ
+  130 s de lecture et 1 100 tokens ; écriture inchangée (19 tokens/s). Il décrit bien une image, mais son
+  verdict suit la question : sur un Mandelbrot réussi, défauts inventés avec « décris ce qui est faux »,
+  réponse juste avec une question neutre (un essai chacune). Image à rayures : défauts vus, cause fausse. Texte à
+  l'écran : 6 tailles de fichiers justes sur 9. Avis de Claude : ne pas l'ajouter à GuruCode pour l'instant.
+- Cas qui ont fait modifier les consignes, réunis pour l'équipe de l'utilisateur : `RETOUR_EXPERIENCE.md`.
 - Pas encore essayé : disque plein, touche Ctrl-C elle-même (seulement
   `Break`).
 - Mandelbrot terminé par Muse (30/12/2026, `HDWine/GuruCode/essai-ecran5`), vérifié sous WinUAE :

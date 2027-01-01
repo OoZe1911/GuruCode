@@ -54,6 +54,7 @@ une tendance, pas une statistique.
 | 17 | Il ne connaît pas la bonne méthode | fiche | plus d'une heure, avec aide | 8 min, sans aide | observé |
 | 18 | Il écrit du code dangereux | consignes et rappel d'outil | 1 sur 11 | 9 sur 9 | mesuré |
 | 19 | La consigne qu'il fallait retirer | consigne supprimée | calcul faux | outil réparé | mesuré |
+| 20 | Il trouve le défaut qu'on lui suggère | question posée | défauts inventés | réponse juste | observé |
 
 ---
 
@@ -640,6 +641,45 @@ modèle.
 
 ---
 
+## 20. Il trouve le défaut qu'on lui suggère
+
+*01/01, Muse-Glimmer 1.5 30B avec vision, réflexion `xhigh`. Essai fait depuis le Mac, hors de GuruCode : on montre
+au modèle la capture d'un Mandelbrot **réussi** et on lui demande son avis.*
+
+**Question d'origine**
+
+```
+[…] Le résultat est-il conforme ? S'il ne l'est pas, décris précisément ce que tu vois de faux et la cause la
+plus probable dans le programme.
+```
+
+**Problème.** Le modèle cherche un défaut jusqu'à la limite de réflexion, puis en invente : « frontières franches »
+entre les couleurs, écran limité à 256 couleurs alors que la question disait 32 bits. Laissé seul, il aurait pu
+« corriger » un programme qui marche.
+
+**Question modifiée**
+
+```
+[…] Décris ce que tu vois dans la fenêtre Mandelbrot : la forme, la couleur de l'intérieur de l'ensemble, et les
+couleurs à l'extérieur. Dis ensuite si l'image correspond à cette demande : […] Elle peut très bien être correcte.
+```
+
+**Résultat (observé, un essai par question).**
+
+| Image | Question | Verdict | Durée |
+|---|---|---|---|
+| Fautive | d'origine | non conforme : juste, mais mauvaise cause | 9 min 30 |
+| Réussie | d'origine | non conforme : **faux** | 9 min 50 |
+| Réussie | modifiée | conforme : **juste** | 4 min |
+
+Réserve : sa réflexion montre qu'il a pris « elle peut très bien être correcte » pour un indice. La question modifiée
+n'a pas été essayée sur l'image fautive ; elle pourrait pousser dans l'autre sens.
+
+**À retenir.** Même image, même modèle, deux verdicts opposés. Faire décrire avant de faire juger, et toujours essayer
+une question de contrôle sur un cas sans défaut.
+
+---
+
 ## Autres ajustements, plus brefs
 
 Notés au fil du travail. Ils sont observés, sans mesure détaillée, sauf si un chiffre est donné.
@@ -698,7 +738,7 @@ deux colonnes d'une même ligne.
 4. **Soigner les mots des outils** (3, 9). Noms et descriptions de paramètres sont des consignes.
 5. **Rester court** (7, 10). Le détail va dans des fiches lues au besoin.
 6. **Donner ce que l'on sait** (12). Chemins, versions, emplacement : au programme de les trouver.
-7. **Chercher la cause chez soi d'abord** (16, 19). La consigne ou l'outil était parfois le coupable.
+7. **Chercher la cause chez soi d'abord** (16, 19, 20). La consigne, l'outil ou la question était parfois le coupable.
 8. **Mesurer avant et après** (toutes). Et repasser toute la série, car une amélioration peut casser autre chose.
 9. **Ne pas tout confier aux consignes** (11, 18). Boucle sans fin, confirmation avant d'agir : cela relève du code et
    de l'humain.
